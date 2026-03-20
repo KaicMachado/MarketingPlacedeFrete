@@ -1,13 +1,18 @@
 openapi: 3.1.0
 info:
-  # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: Freight Marketplace API
 servers:
   - url: /api
     description: Base API path
 tags:
+  - name: auth
+    description: Authentication operations
+  - name: cargos
+    description: Cargo management
+  - name: proposals
+    description: Proposal management
   - name: health
     description: Health operations
 paths:
@@ -16,7 +21,6 @@ paths:
       operationId: healthCheck
       tags: [health]
       summary: Health check
-      description: Returns server health status
       responses:
         "200":
           description: Healthy
@@ -24,13 +28,527 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  /auth/register:
+    post:
+      operationId: register
+      tags: [auth]
+      summary: Register a new user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegisterRequest"
+      responses:
+        "201":
+          description: User registered
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResponse"
+        "400":
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Email already in use
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /auth/login:
+    post:
+      operationId: login
+      tags: [auth]
+      summary: Login
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+      responses:
+        "200":
+          description: Logged in
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResponse"
+        "401":
+          description: Invalid credentials
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /auth/me:
+    get:
+      operationId: getMe
+      tags: [auth]
+      summary: Get current user
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Current user
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /cargos:
+    get:
+      operationId: listCargos
+      tags: [cargos]
+      summary: List available cargos
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [open, assigned, delivered]
+      responses:
+        "200":
+          description: List of cargos
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Cargo"
+    post:
+      operationId: createCargo
+      tags: [cargos]
+      summary: Create a new cargo
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateCargoRequest"
+      responses:
+        "201":
+          description: Cargo created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Cargo"
+        "400":
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden - only shippers can create cargos
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /cargos/{id}:
+    get:
+      operationId: getCargo
+      tags: [cargos]
+      summary: Get cargo by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Cargo details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CargoWithProposals"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /cargos/my:
+    get:
+      operationId: getMyCargos
+      tags: [cargos]
+      summary: Get cargos created by current user
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: My cargos
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Cargo"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /proposals:
+    post:
+      operationId: createProposal
+      tags: [proposals]
+      summary: Submit a proposal for a cargo
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateProposalRequest"
+      responses:
+        "201":
+          description: Proposal submitted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Proposal"
+        "400":
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    get:
+      operationId: getMyProposals
+      tags: [proposals]
+      summary: Get proposals by current user
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: My proposals
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ProposalWithCargo"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /proposals/{id}/accept:
+    post:
+      operationId: acceptProposal
+      tags: [proposals]
+      summary: Accept a proposal (shipper only)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Proposal accepted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Proposal"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /dashboard/stats:
+    get:
+      operationId: getDashboardStats
+      tags: [cargos]
+      summary: Get dashboard stats for current user
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Dashboard stats
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DashboardStats"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
 components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
   schemas:
     HealthStatus:
       type: object
       properties:
         status:
           type: string
-      required:
-        - status
+      required: [status]
 
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+      required: [error]
+
+    UserRole:
+      type: string
+      enum: [embarcador, transportadora, motorista]
+
+    User:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        email:
+          type: string
+        role:
+          $ref: "#/components/schemas/UserRole"
+        company:
+          type: string
+        phone:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+      required: [id, name, email, role, createdAt]
+
+    RegisterRequest:
+      type: object
+      properties:
+        name:
+          type: string
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          minLength: 6
+        role:
+          $ref: "#/components/schemas/UserRole"
+        company:
+          type: string
+        phone:
+          type: string
+      required: [name, email, password, role]
+
+    LoginRequest:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+      required: [email, password]
+
+    AuthResponse:
+      type: object
+      properties:
+        token:
+          type: string
+        user:
+          $ref: "#/components/schemas/User"
+      required: [token, user]
+
+    CargoStatus:
+      type: string
+      enum: [open, assigned, delivered]
+
+    Cargo:
+      type: object
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        origin:
+          type: string
+        destination:
+          type: string
+        value:
+          type: number
+        weight:
+          type: number
+        description:
+          type: string
+        status:
+          $ref: "#/components/schemas/CargoStatus"
+        shipperId:
+          type: string
+        shipperName:
+          type: string
+        proposalCount:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+      required: [id, title, origin, destination, value, weight, status, shipperId, shipperName, proposalCount, createdAt]
+
+    CargoWithProposals:
+      allOf:
+        - $ref: "#/components/schemas/Cargo"
+        - type: object
+          properties:
+            proposals:
+              type: array
+              items:
+                $ref: "#/components/schemas/Proposal"
+          required: [proposals]
+
+    CreateCargoRequest:
+      type: object
+      properties:
+        title:
+          type: string
+        origin:
+          type: string
+        destination:
+          type: string
+        value:
+          type: number
+        weight:
+          type: number
+        description:
+          type: string
+      required: [title, origin, destination, value, weight]
+
+    ProposalStatus:
+      type: string
+      enum: [pending, accepted, rejected]
+
+    Proposal:
+      type: object
+      properties:
+        id:
+          type: string
+        cargoId:
+          type: string
+        userId:
+          type: string
+        userName:
+          type: string
+        userRole:
+          $ref: "#/components/schemas/UserRole"
+        company:
+          type: string
+        value:
+          type: number
+        message:
+          type: string
+        status:
+          $ref: "#/components/schemas/ProposalStatus"
+        createdAt:
+          type: string
+          format: date-time
+      required: [id, cargoId, userId, userName, userRole, value, status, createdAt]
+
+    ProposalWithCargo:
+      allOf:
+        - $ref: "#/components/schemas/Proposal"
+        - type: object
+          properties:
+            cargoTitle:
+              type: string
+            cargoOrigin:
+              type: string
+            cargoDestination:
+              type: string
+          required: [cargoTitle, cargoOrigin, cargoDestination]
+
+    CreateProposalRequest:
+      type: object
+      properties:
+        cargoId:
+          type: string
+        value:
+          type: number
+        message:
+          type: string
+      required: [cargoId, value]
+
+    DashboardStats:
+      type: object
+      properties:
+        totalCargos:
+          type: integer
+        openCargos:
+          type: integer
+        assignedCargos:
+          type: integer
+        deliveredCargos:
+          type: integer
+        totalProposals:
+          type: integer
+        pendingProposals:
+          type: integer
+        acceptedProposals:
+          type: integer
+        totalValue:
+          type: number
+      required: [totalCargos, openCargos, assignedCargos, deliveredCargos, totalProposals, pendingProposals, acceptedProposals, totalValue]

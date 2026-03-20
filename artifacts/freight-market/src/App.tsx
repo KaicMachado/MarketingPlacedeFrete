@@ -1,0 +1,84 @@
+import { Switch, Route, Router as WouterRouter, Redirect } from "wouter";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { Toaster } from "@/components/ui/toaster";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { AuthProvider, useAuth } from "@/contexts/auth-context";
+import { AppLayout } from "@/components/layout/app-layout";
+import { Loader2 } from "lucide-react";
+
+// Pages
+import Login from "@/pages/login";
+import Register from "@/pages/register";
+import Dashboard from "@/pages/dashboard";
+import CargosList from "@/pages/cargos";
+import MyCargos from "@/pages/my-cargos";
+import CreateCargo from "@/pages/create-cargo";
+import CargoDetail from "@/pages/cargo-detail";
+import MyProposals from "@/pages/my-proposals";
+import NotFound from "@/pages/not-found";
+
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      retry: 1,
+      refetchOnWindowFocus: false,
+    },
+  },
+});
+
+// Protected Route Wrapper
+function ProtectedRoute({ component: Component }: { component: React.ComponentType<any> }) {
+  const { user, isLoading } = useAuth();
+  
+  if (isLoading) return <div className="h-screen w-full flex items-center justify-center bg-slate-50"><Loader2 className="w-8 h-8 animate-spin text-primary" /></div>;
+  if (!user) return <Redirect to="/login" />;
+  
+  return (
+    <AppLayout>
+      <Component />
+    </AppLayout>
+  );
+}
+
+function Router() {
+  const { user, isLoading } = useAuth();
+
+  if (isLoading) return <div className="h-screen w-full flex items-center justify-center bg-slate-50"><Loader2 className="w-8 h-8 animate-spin text-primary" /></div>;
+
+  return (
+    <Switch>
+      <Route path="/">
+        {user ? <Redirect to="/dashboard" /> : <Redirect to="/login" />}
+      </Route>
+      <Route path="/login" component={Login} />
+      <Route path="/register" component={Register} />
+      
+      {/* Protected Routes */}
+      <Route path="/dashboard"><ProtectedRoute component={Dashboard} /></Route>
+      <Route path="/cargos"><ProtectedRoute component={CargosList} /></Route>
+      <Route path="/my-cargos"><ProtectedRoute component={MyCargos} /></Route>
+      <Route path="/cargos/new"><ProtectedRoute component={CreateCargo} /></Route>
+      <Route path="/cargos/:id"><ProtectedRoute component={CargoDetail} /></Route>
+      <Route path="/my-proposals"><ProtectedRoute component={MyProposals} /></Route>
+      
+      <Route><ProtectedRoute component={NotFound} /></Route>
+    </Switch>
+  );
+}
+
+function App() {
+  return (
+    <QueryClientProvider client={queryClient}>
+      <TooltipProvider>
+        <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
+          <AuthProvider>
+            <Router />
+          </AuthProvider>
+        </WouterRouter>
+        <Toaster />
+      </TooltipProvider>
+    </QueryClientProvider>
+  );
+}
+
+export default App;
