@@ -33,17 +33,17 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
   const NavLinks = ({ onClick }: { onClick?: () => void }) => (
     <>
       {navItems.map((item) => {
-        const isActive = location === item.href;
+        const isActive = location === item.href || (item.href !== "/dashboard" && location.startsWith(item.href));
         const Icon = item.icon;
         return (
           <Link key={item.href} href={item.href} onClick={onClick}>
             <div className={cn(
-              "flex items-center gap-3 px-4 py-3 rounded-xl transition-all duration-200 cursor-pointer font-medium text-sm",
+              "flex items-center gap-3 px-4 py-3.5 rounded-xl transition-all duration-200 cursor-pointer font-semibold text-sm",
               isActive 
-                ? "bg-primary text-primary-foreground shadow-md shadow-primary/20" 
-                : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                ? "bg-primary text-primary-foreground shadow-lg shadow-primary/20" 
+                : "text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground"
             )}>
-              <Icon className="w-5 h-5" />
+              <Icon className={cn("w-5 h-5", isActive ? "text-primary-foreground" : "text-sidebar-foreground/50")} />
               {item.label}
             </div>
           </Link>
@@ -53,40 +53,50 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
   );
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col md:flex-row">
+    <div className="min-h-screen bg-background flex flex-col md:flex-row">
       {/* Desktop Sidebar */}
-      <aside className="hidden md:flex flex-col w-72 bg-white border-r border-slate-200 h-screen sticky top-0 z-40">
-        <div className="p-6 flex items-center gap-3 border-b border-slate-100">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-primary to-indigo-600 flex items-center justify-center text-white shadow-lg shadow-primary/30">
-            <Truck className="w-6 h-6" />
+      <aside className="hidden md:flex flex-col w-72 bg-sidebar border-r border-sidebar-border h-screen sticky top-0 z-40">
+        <div className="p-8 flex items-center gap-4 border-b border-sidebar-border/50">
+          <div className="w-12 h-12 rounded-xl bg-primary flex items-center justify-center shadow-lg shadow-primary/30">
+            <Truck className="w-7 h-7 text-primary-foreground" />
           </div>
-          <span className="font-display font-bold text-xl tracking-tight text-slate-900">FreteFácil</span>
+          <span className="font-display font-bold text-2xl tracking-tight text-sidebar-foreground">FreteFácil</span>
         </div>
         
-        <div className="flex-1 py-6 px-4 space-y-2 overflow-y-auto">
+        <div className="flex-1 py-8 px-4 space-y-2 overflow-y-auto">
+          <div className="px-4 pb-4">
+            <p className="text-xs font-bold text-sidebar-foreground/40 uppercase tracking-wider">Menu Principal</p>
+          </div>
           <NavLinks />
         </div>
 
-        <div className="p-4 border-t border-slate-100">
-          <div className="bg-slate-50 rounded-xl p-4 mb-4 border border-slate-200">
-            <p className="font-semibold text-sm text-slate-900 truncate">{user.name}</p>
-            <p className="text-xs text-slate-500 capitalize mt-0.5">{user.role}</p>
+        <div className="p-6 border-t border-sidebar-border/50">
+          <div className="bg-sidebar-accent/50 rounded-2xl p-4 mb-4 border border-sidebar-border flex items-center gap-3">
+            <div className="w-10 h-10 rounded-full bg-primary/20 flex items-center justify-center text-primary-foreground font-bold border border-primary/30">
+              {user.name.charAt(0).toUpperCase()}
+            </div>
+            <div className="flex-1 overflow-hidden">
+              <p className="font-semibold text-sm text-sidebar-foreground truncate">{user.name}</p>
+              <p className="text-xs text-sidebar-foreground/60 capitalize mt-0.5">{user.role}</p>
+            </div>
           </div>
-          <Button variant="ghost" className="w-full justify-start text-red-600 hover:text-red-700 hover:bg-red-50" onClick={logout}>
-            <LogOut className="w-4 h-4 mr-3" />
-            Sair
+          <Button variant="ghost" className="w-full justify-start text-sidebar-foreground/70 hover:text-red-400 hover:bg-red-400/10 font-semibold" onClick={logout}>
+            <LogOut className="w-5 h-5 mr-3" />
+            Sair da conta
           </Button>
         </div>
       </aside>
 
       {/* Mobile Header */}
-      <header className="md:hidden bg-white border-b border-slate-200 px-4 py-4 flex items-center justify-between sticky top-0 z-40">
-        <div className="flex items-center gap-2">
-          <Truck className="w-6 h-6 text-primary" />
-          <span className="font-display font-bold text-lg text-slate-900">FreteFácil</span>
+      <header className="md:hidden bg-sidebar px-6 py-4 flex items-center justify-between sticky top-0 z-40 border-b border-sidebar-border">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-primary flex items-center justify-center">
+            <Truck className="w-6 h-6 text-primary-foreground" />
+          </div>
+          <span className="font-display font-bold text-xl text-sidebar-foreground">FreteFácil</span>
         </div>
-        <button onClick={() => setIsMobileMenuOpen(true)} className="p-2 -mr-2 text-slate-600">
-          <Menu className="w-6 h-6" />
+        <button onClick={() => setIsMobileMenuOpen(true)} className="p-2 -mr-2 text-sidebar-foreground/80 hover:text-sidebar-foreground transition-colors">
+          <Menu className="w-7 h-7" />
         </button>
       </header>
 
@@ -96,26 +106,34 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
           <>
             <motion.div 
               initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-              className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 md:hidden"
+              className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 md:hidden"
               onClick={() => setIsMobileMenuOpen(false)}
             />
             <motion.div 
               initial={{ x: "100%" }} animate={{ x: 0 }} exit={{ x: "100%" }}
               transition={{ type: "spring", damping: 25, stiffness: 200 }}
-              className="fixed top-0 right-0 bottom-0 w-[280px] bg-white z-50 md:hidden flex flex-col shadow-2xl"
+              className="fixed top-0 right-0 bottom-0 w-[300px] bg-sidebar z-50 md:hidden flex flex-col shadow-2xl border-l border-sidebar-border"
             >
-              <div className="p-4 flex justify-end border-b border-slate-100">
-                <button onClick={() => setIsMobileMenuOpen(false)} className="p-2 text-slate-500">
+              <div className="p-6 flex justify-end border-b border-sidebar-border/50">
+                <button onClick={() => setIsMobileMenuOpen(false)} className="p-2 text-sidebar-foreground/60 hover:text-sidebar-foreground bg-sidebar-accent rounded-full">
                   <X className="w-6 h-6" />
                 </button>
               </div>
-              <div className="flex-1 py-6 px-4 space-y-2 overflow-y-auto">
+              <div className="flex-1 py-8 px-4 space-y-2 overflow-y-auto">
                 <NavLinks onClick={() => setIsMobileMenuOpen(false)} />
               </div>
-              <div className="p-4 border-t border-slate-100 bg-slate-50">
-                <p className="font-semibold text-sm text-slate-900">{user.name}</p>
-                <Button variant="ghost" className="w-full justify-start mt-4 text-red-600" onClick={logout}>
-                  <LogOut className="w-4 h-4 mr-3" />
+              <div className="p-6 border-t border-sidebar-border/50">
+                <div className="flex items-center gap-3 mb-6">
+                  <div className="w-12 h-12 rounded-full bg-primary/20 flex items-center justify-center text-primary-foreground font-bold border border-primary/30">
+                    {user.name.charAt(0).toUpperCase()}
+                  </div>
+                  <div>
+                    <p className="font-semibold text-sm text-sidebar-foreground">{user.name}</p>
+                    <p className="text-xs text-sidebar-foreground/60 capitalize mt-0.5">{user.role}</p>
+                  </div>
+                </div>
+                <Button variant="ghost" className="w-full justify-start text-red-400 hover:text-red-300 hover:bg-red-400/10 font-semibold" onClick={logout}>
+                  <LogOut className="w-5 h-5 mr-3" />
                   Sair
                 </Button>
               </div>
@@ -125,12 +143,12 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
       </AnimatePresence>
 
       {/* Main Content */}
-      <main className="flex-1 overflow-x-hidden">
-        <div className="max-w-7xl mx-auto p-4 md:p-8">
+      <main className="flex-1 overflow-x-hidden w-full">
+        <div className="max-w-7xl mx-auto p-4 sm:p-6 md:p-10">
           <motion.div
-            initial={{ opacity: 0, y: 10 }}
+            initial={{ opacity: 0, y: 15 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.3 }}
+            transition={{ duration: 0.4, ease: "easeOut" }}
           >
             {children}
           </motion.div>

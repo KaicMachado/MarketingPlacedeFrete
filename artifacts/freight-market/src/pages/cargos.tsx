@@ -5,7 +5,7 @@ import { useAuth } from "@/contexts/auth-context";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { MapPin, Scale, DollarSign, PackageOpen, Loader2 } from "lucide-react";
+import { MapPin, Scale, DollarSign, PackageOpen, Loader2, ArrowRight, Truck } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { useForm } from "react-hook-form";
@@ -49,85 +49,105 @@ export default function CargosList() {
 
   const openProposalDialog = (cargo: Cargo) => {
     setSelectedCargo(cargo);
-    form.reset({ value: cargo.value }); // Suggest full value initially
+    form.reset({ value: cargo.value });
   };
 
-  if (isLoading) return <div className="p-8 flex justify-center"><Loader2 className="w-8 h-8 animate-spin text-primary" /></div>;
+  if (isLoading) return (
+    <div className="h-[60vh] flex flex-col items-center justify-center gap-4">
+      <Loader2 className="w-12 h-12 animate-spin text-primary" />
+      <p className="text-muted-foreground font-medium">Buscando cargas disponíveis...</p>
+    </div>
+  );
 
   const canPropose = user?.role === "transportadora" || user?.role === "motorista";
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div className="space-y-8">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-display font-bold text-slate-900">Buscar Cargas</h1>
-          <p className="text-slate-500 mt-1">Encontre as melhores oportunidades de frete.</p>
+          <h1 className="text-4xl font-display font-bold text-foreground">Buscar Cargas</h1>
+          <p className="text-muted-foreground mt-2 text-lg">Encontre as melhores oportunidades de frete no mercado.</p>
         </div>
       </div>
 
       {(!cargos || cargos.length === 0) ? (
-        <Card className="py-16 bg-slate-50 border-dashed">
+        <Card className="py-20 bg-slate-50/50 border-dashed rounded-3xl">
           <div className="text-center">
-            <div className="w-16 h-16 bg-slate-200 rounded-full flex items-center justify-center mx-auto mb-4">
-              <PackageOpen className="w-8 h-8 text-slate-400" />
+            <div className="w-24 h-24 bg-slate-200/50 rounded-full flex items-center justify-center mx-auto mb-6">
+              <PackageOpen className="w-12 h-12 text-slate-400" />
             </div>
-            <h3 className="text-lg font-semibold text-slate-900">Nenhuma carga disponível</h3>
-            <p className="text-slate-500 mt-1">Volte mais tarde para novas oportunidades.</p>
+            <h3 className="text-2xl font-display font-bold text-foreground">Nenhuma carga disponível no momento</h3>
+            <p className="text-muted-foreground mt-2 max-w-md mx-auto text-lg">As cargas são publicadas a todo momento. Fique de olho ou ajuste seus filtros.</p>
           </div>
         </Card>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-8">
           {cargos.map((cargo) => (
-            <Card key={cargo.id} className="group overflow-hidden flex flex-col">
-              <div className="p-5 border-b border-slate-100 bg-slate-50/50 flex-1">
-                <div className="flex justify-between items-start mb-4">
-                  <Badge variant="secondary" className="bg-blue-100 text-blue-700 hover:bg-blue-200">Disponível</Badge>
-                  <span className="text-xs text-slate-400 font-medium">
+            <Card key={cargo.id} className="group overflow-hidden flex flex-col rounded-3xl border-border/60 hover:shadow-2xl hover:shadow-primary/5 transition-all duration-300 hover:-translate-y-1">
+              <div className="p-6 border-b border-border/40 bg-slate-50/50 flex-1 relative overflow-hidden">
+                <div className="absolute top-0 right-0 w-32 h-32 bg-primary/5 rounded-full blur-3xl -mr-10 -mt-10" />
+                
+                <div className="flex justify-between items-start mb-6 relative">
+                  <Badge className="bg-blue-100 text-blue-700 hover:bg-blue-200 border-none font-bold px-3 py-1">Disponível</Badge>
+                  <span className="text-xs text-muted-foreground font-semibold bg-white px-2 py-1 rounded-md border border-slate-200 shadow-sm">
                     {format(new Date(cargo.createdAt), "dd MMM", { locale: ptBR })}
                   </span>
                 </div>
                 
-                <h3 className="font-display font-bold text-lg mb-4 line-clamp-2">{cargo.title}</h3>
+                <h3 className="font-display font-bold text-xl mb-6 line-clamp-2 text-foreground relative">{cargo.title}</h3>
                 
-                <div className="space-y-3">
-                  <div className="flex gap-3">
-                    <div className="flex flex-col items-center mt-1">
-                      <div className="w-2.5 h-2.5 rounded-full bg-slate-300" />
-                      <div className="w-0.5 h-6 bg-slate-200" />
-                      <div className="w-2.5 h-2.5 rounded-full bg-primary" />
+                <div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 relative">
+                  <div className="flex items-center gap-3">
+                    <div className="flex flex-col items-center">
+                      <div className="w-3 h-3 rounded-full bg-slate-300 ring-4 ring-slate-100" />
+                      <div className="w-0.5 h-8 bg-slate-200 my-1" />
+                      <div className="w-3 h-3 rounded-full bg-primary ring-4 ring-primary/20" />
                     </div>
-                    <div className="flex-1 space-y-3">
-                      <p className="text-sm text-slate-700 font-medium truncate" title={cargo.origin}>{cargo.origin}</p>
-                      <p className="text-sm text-slate-900 font-bold truncate" title={cargo.destination}>{cargo.destination}</p>
+                    <div className="flex-1 space-y-4">
+                      <div>
+                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-0.5">Origem</p>
+                        <p className="text-sm text-foreground font-bold truncate" title={cargo.origin}>{cargo.origin}</p>
+                      </div>
+                      <div>
+                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-0.5">Destino</p>
+                        <p className="text-sm text-foreground font-bold truncate" title={cargo.destination}>{cargo.destination}</p>
+                      </div>
                     </div>
                   </div>
                 </div>
               </div>
               
-              <div className="p-5 bg-white border-t border-slate-100">
-                <div className="flex justify-between items-center mb-5">
-                  <div className="flex items-center gap-1.5 text-slate-600">
-                    <Scale className="w-4 h-4" />
-                    <span className="text-sm font-medium">{formatWeight(cargo.weight)}</span>
+              <div className="p-6 bg-white border-t border-slate-100">
+                <div className="flex justify-between items-end mb-6">
+                  <div>
+                    <p className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-1">Peso</p>
+                    <div className="flex items-center gap-1.5 text-slate-700">
+                      <Scale className="w-4 h-4 text-primary" />
+                      <span className="font-bold">{formatWeight(cargo.weight)}</span>
+                    </div>
                   </div>
-                  <div className="flex items-center gap-1.5 text-emerald-600">
-                    <DollarSign className="w-4 h-4" />
-                    <span className="text-sm font-bold">{formatCurrency(cargo.value)}</span>
+                  <div className="text-right">
+                    <p className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-1">Valor</p>
+                    <div className="flex items-center gap-1.5 text-emerald-600 justify-end">
+                      <DollarSign className="w-5 h-5" />
+                      <span className="text-xl font-display font-bold">{formatCurrency(cargo.value).replace('R$', '')}</span>
+                    </div>
                   </div>
                 </div>
                 
-                {canPropose && (
+                {canPropose ? (
                   <Button 
-                    className="w-full shadow-none hover:-translate-y-0" 
+                    className="w-full h-12 rounded-xl text-base shadow-lg shadow-primary/20" 
                     onClick={() => openProposalDialog(cargo)}
                   >
+                    <Truck className="w-5 h-5 mr-2" />
                     Enviar Proposta
                   </Button>
-                )}
-                {!canPropose && (
-                  <p className="text-xs text-center text-slate-500 font-medium bg-slate-50 py-2 rounded-lg">
-                    Embarcador: {cargo.shipperName}
-                  </p>
+                ) : (
+                  <div className="bg-slate-50 border border-slate-100 rounded-xl p-3 text-center">
+                    <p className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-1">Embarcador</p>
+                    <p className="text-sm text-slate-700 font-semibold truncate">{cargo.shipperName}</p>
+                  </div>
                 )}
               </div>
             </Card>
@@ -136,41 +156,57 @@ export default function CargosList() {
       )}
 
       <Dialog open={!!selectedCargo} onOpenChange={(open) => !open && setSelectedCargo(null)}>
-        <DialogContent className="sm:max-w-[425px]">
-          <DialogHeader>
-            <DialogTitle>Enviar Proposta</DialogTitle>
-            <DialogDescription>
-              Você está enviando uma proposta para <strong>{selectedCargo?.title}</strong>.
-            </DialogDescription>
-          </DialogHeader>
+        <DialogContent className="sm:max-w-[500px] p-0 overflow-hidden rounded-3xl">
+          <div className="bg-primary/5 p-6 border-b border-slate-100">
+            <DialogHeader>
+              <DialogTitle className="text-2xl font-display font-bold flex items-center gap-2">
+                <Truck className="w-6 h-6 text-primary" />
+                Enviar Proposta
+              </DialogTitle>
+              <DialogDescription className="text-base mt-2">
+                Oferta para <strong className="text-foreground">{selectedCargo?.title}</strong>
+              </DialogDescription>
+            </DialogHeader>
+          </div>
           
-          <form onSubmit={form.handleSubmit(onSubmitProposal)} className="space-y-4 pt-4">
+          <form onSubmit={form.handleSubmit(onSubmitProposal)} className="p-6 space-y-6">
+            <div className="bg-slate-50 p-4 rounded-2xl border border-slate-100 flex items-center justify-between">
+              <span className="text-sm font-semibold text-slate-600">Valor Original:</span>
+              <span className="text-lg font-bold text-slate-900">{selectedCargo ? formatCurrency(selectedCargo.value) : ''}</span>
+            </div>
+
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1.5">Valor da sua proposta (R$)</label>
-              <input
-                type="number"
-                step="0.01"
-                {...form.register("value")}
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 focus:ring-2 focus:ring-primary/50"
-              />
-              {form.formState.errors.value && <p className="text-red-500 text-sm mt-1">{form.formState.errors.value.message}</p>}
+              <label className="block text-sm font-bold text-foreground mb-2">Seu Lance (R$)</label>
+              <div className="relative">
+                <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
+                  <span className="text-slate-500 font-bold">R$</span>
+                </div>
+                <input
+                  type="number"
+                  step="0.01"
+                  {...form.register("value")}
+                  className="w-full pl-12 pr-4 py-4 rounded-xl border border-input focus:ring-2 focus:ring-primary/50 text-lg font-bold shadow-sm"
+                  placeholder="0.00"
+                />
+              </div>
+              {form.formState.errors.value && <p className="text-destructive text-sm mt-2 font-medium">{form.formState.errors.value.message}</p>}
             </div>
             
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1.5">Mensagem (Opcional)</label>
+              <label className="block text-sm font-bold text-foreground mb-2">Mensagem Adicional (Opcional)</label>
               <textarea
                 {...form.register("message")}
                 rows={3}
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 focus:ring-2 focus:ring-primary/50 resize-none"
-                placeholder="Ex: Tenho caminhão baú disponível nesta região amanhã..."
+                className="w-full px-4 py-3 rounded-xl border border-input focus:ring-2 focus:ring-primary/50 resize-none shadow-sm"
+                placeholder="Ex: Tenho caminhão baú disponível nesta região para coletar amanhã..."
               />
             </div>
             
-            <DialogFooter className="pt-4">
-              <Button type="button" variant="outline" onClick={() => setSelectedCargo(null)}>Cancelar</Button>
-              <Button type="submit" disabled={isPending}>
-                {isPending ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : null}
-                Confirmar Envio
+            <DialogFooter className="pt-2 gap-3 sm:gap-0">
+              <Button type="button" variant="outline" className="h-12 rounded-xl" onClick={() => setSelectedCargo(null)}>Cancelar</Button>
+              <Button type="submit" className="h-12 rounded-xl shadow-lg shadow-primary/20 px-8" disabled={isPending}>
+                {isPending ? <Loader2 className="w-5 h-5 mr-2 animate-spin" /> : null}
+                Confirmar Lance
               </Button>
             </DialogFooter>
           </form>
