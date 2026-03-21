@@ -10,7 +10,7 @@ import {
   Inject,
 } from '@nestjs/common';
 import { AuthService } from './auth.service.js';
-import { JwtAuthGuard } from './guards/jwt-auth.guard.js';
+import { SupabaseAuthGuard } from './guards/supabase-auth.guard.js';
 
 @Controller('auth')
 export class AuthController {
@@ -29,7 +29,7 @@ export class AuthController {
   }
 
   @Get('me')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(SupabaseAuthGuard)
   getMe(@Request() req: any) {
     return this.authService.getMe(req.user.id);
   }

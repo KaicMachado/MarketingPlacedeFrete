@@ -1,10 +1,12 @@
+import { useState, useRef } from "react";
 import { useLocation } from "wouter";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { ArrowLeft, Loader2, Save, PackageSearch, MapPin, DollarSign, AlignLeft } from "lucide-react";
-import { useCreateCargo } from "@workspace/api-client-react";
+import { ArrowLeft, ArrowRight, Loader2, Save, PackageSearch, MapPin, DollarSign, AlignLeft, Image, Upload } from "lucide-react";
 import { getAuthOptions } from "@/lib/utils";
+import { supabase } from "@/lib/supabase";
+import { useAuth } from "@/contexts/auth-context";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
@@ -24,25 +26,60 @@ type CargoForm = z.infer<typeof cargoSchema>;
 export default function CreateCargo() {
   const [, setLocation] = useLocation();
   const { toast } = useToast();
-  
-  const form = useForm<CargoForm>({
-    resolver: zodResolver(cargoSchema)
-  });
+  const { token } = useAuth();
+  const [imageFile, setImageFile] = useState<File | null>(null);
+  const [imagePreview, setImagePreview] = useState<string | null>(null);
+  const [isPending, setIsPending] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
 
-  const { mutate: create, isPending } = useCreateCargo({
-    mutation: {
-      onSuccess: () => {
-        toast({ title: "Carga publicada com sucesso!", description: "Sua oferta já está visível para os transportadores na rede." });
-        setLocation("/my-cargos");
-      },
-      onError: (err: any) => {
-        toast({ title: "Erro ao publicar", description: err.message, variant: "destructive" });
-      }
+  const form = useForm<CargoForm>({ resolver: zodResolver(cargoSchema) });
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 5 * 1024 * 1024) {
+      toast({ title: "Arquivo muito grande", description: "Máximo 5MB permitido.", variant: "destructive" });
+      return;
     }
-  });
+    setImageFile(file);
+    setImagePreview(URL.createObjectURL(file));
+  };
 
-  const onSubmit = (data: CargoForm) => {
-    create({ data });
+  const uploadImage = async (file: File): Promise<string | null> => {
+    const ext = file.name.split(".").pop();
+    const path = `cargo-${Date.now()}.${ext}`;
+    const { error } = await supabase.storage.from("cargo-images").upload(path, file, { upsert: false });
+    if (error) return null;
+    const { data } = supabase.storage.from("cargo-images").getPublicUrl(path);
+    return data.publicUrl;
+  };
+
+  const onSubmit = async (data: CargoForm) => {
+    setIsPending(true);
+    try {
+      let imageUrl: string | null = null;
+      if (imageFile) {
+        imageUrl = await uploadImage(imageFile);
+      }
+
+      const res = await fetch("/api/cargos", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...getAuthOptions(token).headers },
+        body: JSON.stringify({ ...data, imageUrl }),
+      });
+
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.message ?? "Erro ao publicar carga");
+      }
+
+      toast({ title: "Carga publicada!", description: "Sua oferta já está visível para os transportadores." });
+      setLocation("/my-cargos");
+    } catch (err: any) {
+      toast({ title: "Erro ao publicar", description: err.message, variant: "destructive" });
+    } finally {
+      setIsPending(false);
+    }
   };
 
   return (
@@ -60,7 +97,6 @@ export default function CreateCargo() {
       </div>
 
       <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-8">
-        
         {/* Section 1: Info */}
         <Card className="rounded-3xl border-border/60 shadow-sm overflow-hidden">
           <div className="bg-slate-50/80 px-6 py-4 border-b border-border/40 flex items-center gap-3">
@@ -79,7 +115,6 @@ export default function CreateCargo() {
               />
               {form.formState.errors.title && <p className="text-destructive text-sm mt-2 font-medium">{form.formState.errors.title.message}</p>}
             </div>
-            
             <div>
               <label className="block text-sm font-bold text-foreground mb-2">Peso Bruto Estimado (kg)</label>
               <input
@@ -103,12 +138,10 @@ export default function CreateCargo() {
           </div>
           <CardContent className="p-6 sm:p-8">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-8 relative">
-              {/* Decorative connector for desktop */}
               <div className="hidden md:block absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-8 h-0.5 bg-slate-200 mt-2" />
               <div className="hidden md:flex absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-8 h-8 bg-white border border-slate-200 rounded-full items-center justify-center text-slate-400 mt-2 shadow-sm z-10">
                 <ArrowRight className="w-4 h-4" />
               </div>
-
               <div>
                 <label className="block text-sm font-bold text-foreground mb-2">Origem (Local de Coleta)</label>
                 <input
@@ -118,7 +151,6 @@ export default function CreateCargo() {
                 />
                 {form.formState.errors.origin && <p className="text-destructive text-sm mt-2 font-medium">{form.formState.errors.origin.message}</p>}
               </div>
-
               <div>
                 <label className="block text-sm font-bold text-foreground mb-2">Destino (Local de Entrega)</label>
                 <input
@@ -157,7 +189,6 @@ export default function CreateCargo() {
               </div>
               {form.formState.errors.value && <p className="text-destructive text-sm mt-2 font-medium">{form.formState.errors.value.message}</p>}
             </div>
-
             <div>
               <label className="flex items-center gap-2 text-sm font-bold text-foreground mb-2">
                 <AlignLeft className="w-4 h-4 text-slate-400" />
@@ -167,13 +198,43 @@ export default function CreateCargo() {
                 {...form.register("description")}
                 rows={4}
                 className="w-full px-5 py-4 rounded-xl border border-input focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all bg-slate-50 focus:bg-white resize-none text-base"
-                placeholder="Forneça detalhes sobre tipo de veículo necessário, horários de coleta/entrega, ou cuidados especiais com a mercadoria..."
+                placeholder="Tipo de veículo necessário, horários, cuidados especiais..."
               />
             </div>
           </CardContent>
         </Card>
 
-        {/* Action Bottom */}
+        {/* Section 4: Foto da Carga (Supabase Storage) */}
+        <Card className="rounded-3xl border-border/60 shadow-sm overflow-hidden">
+          <div className="bg-slate-50/80 px-6 py-4 border-b border-border/40 flex items-center gap-3">
+            <div className="w-10 h-10 rounded-lg bg-purple-100 flex items-center justify-center">
+              <Image className="w-5 h-5 text-purple-600" />
+            </div>
+            <h2 className="text-xl font-display font-bold text-foreground">Foto da Carga (Opcional)</h2>
+          </div>
+          <CardContent className="p-6 sm:p-8">
+            <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={handleFileChange} />
+            {imagePreview ? (
+              <div className="space-y-4">
+                <img src={imagePreview} alt="Preview" className="w-full max-w-md rounded-2xl object-cover max-h-56 border border-border" />
+                <Button type="button" variant="outline" onClick={() => { setImageFile(null); setImagePreview(null); }}>
+                  Remover foto
+                </Button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => fileRef.current?.click()}
+                className="w-full border-2 border-dashed border-border rounded-2xl p-10 flex flex-col items-center gap-3 text-muted-foreground hover:border-primary/50 hover:text-primary transition-all cursor-pointer"
+              >
+                <Upload className="w-8 h-8" />
+                <span className="font-medium">Clique para enviar uma foto da carga</span>
+                <span className="text-sm">PNG, JPG até 5MB</span>
+              </button>
+            )}
+          </CardContent>
+        </Card>
+
         <div className="pt-4 pb-12 flex justify-end">
           <Button type="submit" size="lg" className="h-14 px-10 text-lg rounded-2xl shadow-xl shadow-primary/30" disabled={isPending}>
             {isPending ? <Loader2 className="w-6 h-6 mr-2 animate-spin" /> : <Save className="w-6 h-6 mr-2" />}

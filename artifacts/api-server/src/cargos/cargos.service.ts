@@ -1,12 +1,9 @@
 import {
   Injectable,
   NotFoundException,
-  ForbiddenException,
   BadRequestException,
 } from '@nestjs/common';
-import { randomUUID } from 'crypto';
-import { db, cargosTable, usersTable, proposalsTable } from '@workspace/db';
-import { eq, sql } from 'drizzle-orm';
+import { supabase } from '../supabase.js';
 
 interface CreateCargoDto {
   title: string;
@@ -15,59 +12,65 @@ interface CreateCargoDto {
   value: number;
   weight: number;
   description?: string;
+  imageUrl?: string;
 }
 
 @Injectable()
 export class CargosService {
   async listCargos(status?: string) {
-    const query = db
-      .select({
-        id: cargosTable.id,
-        title: cargosTable.title,
-        origin: cargosTable.origin,
-        destination: cargosTable.destination,
-        value: cargosTable.value,
-        weight: cargosTable.weight,
-        description: cargosTable.description,
-        status: cargosTable.status,
-        shipperId: cargosTable.shipperId,
-        shipperName: usersTable.name,
-        proposalCount: cargosTable.proposalCount,
-        createdAt: cargosTable.createdAt,
-      })
-      .from(cargosTable)
-      .leftJoin(usersTable, eq(cargosTable.shipperId, usersTable.id))
-      .orderBy(sql`${cargosTable.createdAt} DESC`);
+    let query = supabase
+      .from('cargos')
+      .select('*, profiles(name)')
+      .order('created_at', { ascending: false });
 
-    const results = status
-      ? await query.where(eq(cargosTable.status, status as 'open' | 'assigned' | 'delivered'))
-      : await query;
+    if (status) {
+      query = query.eq('status', status);
+    }
 
-    return results.map((r) => ({ ...r, shipperName: r.shipperName ?? 'Desconhecido' }));
+    const { data, error } = await query;
+    if (error) throw new BadRequestException(error.message);
+
+    return (data ?? []).map((c: any) => ({
+      id: c.id,
+      title: c.title,
+      origin: c.origin,
+      destination: c.destination,
+      value: c.value,
+      weight: c.weight,
+      description: c.description,
+      status: c.status,
+      shipperId: c.shipper_id,
+      shipperName: c.profiles?.name ?? 'Desconhecido',
+      proposalCount: c.proposal_count,
+      imageUrl: c.image_url ?? null,
+      createdAt: c.created_at,
+    }));
   }
 
   async getMyCargos(userId: string) {
-    const results = await db
-      .select({
-        id: cargosTable.id,
-        title: cargosTable.title,
-        origin: cargosTable.origin,
-        destination: cargosTable.destination,
-        value: cargosTable.value,
-        weight: cargosTable.weight,
-        description: cargosTable.description,
-        status: cargosTable.status,
-        shipperId: cargosTable.shipperId,
-        shipperName: usersTable.name,
-        proposalCount: cargosTable.proposalCount,
-        createdAt: cargosTable.createdAt,
-      })
-      .from(cargosTable)
-      .leftJoin(usersTable, eq(cargosTable.shipperId, usersTable.id))
-      .where(eq(cargosTable.shipperId, userId))
-      .orderBy(sql`${cargosTable.createdAt} DESC`);
+    const { data, error } = await supabase
+      .from('cargos')
+      .select('*, profiles(name)')
+      .eq('shipper_id', userId)
+      .order('created_at', { ascending: false });
 
-    return results.map((r) => ({ ...r, shipperName: r.shipperName ?? 'Desconhecido' }));
+    if (error) throw new BadRequestException(error.message);
+
+    return (data ?? []).map((c: any) => ({
+      id: c.id,
+      title: c.title,
+      origin: c.origin,
+      destination: c.destination,
+      value: c.value,
+      weight: c.weight,
+      description: c.description,
+      status: c.status,
+      shipperId: c.shipper_id,
+      shipperName: c.profiles?.name ?? 'Desconhecido',
+      proposalCount: c.proposal_count,
+      imageUrl: c.image_url ?? null,
+      createdAt: c.created_at,
+    }));
   }
 
   async createCargo(dto: CreateCargoDto, userId: string) {
@@ -75,78 +78,82 @@ export class CargosService {
       throw new BadRequestException('Campos obrigatórios: title, origin, destination, value, weight');
     }
 
-    const id = randomUUID();
-    const [cargo] = await db
-      .insert(cargosTable)
-      .values({
-        id,
+    const { data, error } = await supabase
+      .from('cargos')
+      .insert({
         title: dto.title,
         origin: dto.origin,
         destination: dto.destination,
         value: dto.value,
         weight: dto.weight,
         description: dto.description ?? null,
+        image_url: dto.imageUrl ?? null,
         status: 'open',
-        shipperId: userId,
-        proposalCount: 0,
+        shipper_id: userId,
+        proposal_count: 0,
       })
-      .returning();
+      .select('*, profiles(name)')
+      .single();
 
-    const [shipper] = await db
-      .select({ name: usersTable.name })
-      .from(usersTable)
-      .where(eq(usersTable.id, userId));
+    if (error) throw new BadRequestException(error.message);
 
-    return { ...cargo, shipperName: shipper?.name ?? 'Desconhecido' };
+    return {
+      id: data.id,
+      title: data.title,
+      origin: data.origin,
+      destination: data.destination,
+      value: data.value,
+      weight: data.weight,
+      description: data.description,
+      status: data.status,
+      shipperId: data.shipper_id,
+      shipperName: (data as any).profiles?.name ?? 'Desconhecido',
+      proposalCount: data.proposal_count,
+      imageUrl: data.image_url ?? null,
+      createdAt: data.created_at,
+    };
   }
 
   async getCargo(id: string) {
-    const [cargo] = await db
-      .select({
-        id: cargosTable.id,
-        title: cargosTable.title,
-        origin: cargosTable.origin,
-        destination: cargosTable.destination,
-        value: cargosTable.value,
-        weight: cargosTable.weight,
-        description: cargosTable.description,
-        status: cargosTable.status,
-        shipperId: cargosTable.shipperId,
-        shipperName: usersTable.name,
-        proposalCount: cargosTable.proposalCount,
-        createdAt: cargosTable.createdAt,
-      })
-      .from(cargosTable)
-      .leftJoin(usersTable, eq(cargosTable.shipperId, usersTable.id))
-      .where(eq(cargosTable.id, id));
+    const { data: cargo, error } = await supabase
+      .from('cargos')
+      .select('*, profiles(name)')
+      .eq('id', id)
+      .single();
 
-    if (!cargo) throw new NotFoundException('Carga não encontrada');
+    if (error || !cargo) throw new NotFoundException('Carga não encontrada');
 
-    const proposals = await db
-      .select({
-        id: proposalsTable.id,
-        cargoId: proposalsTable.cargoId,
-        userId: proposalsTable.userId,
-        userName: usersTable.name,
-        userRole: usersTable.role,
-        company: usersTable.company,
-        value: proposalsTable.value,
-        message: proposalsTable.message,
-        status: proposalsTable.status,
-        createdAt: proposalsTable.createdAt,
-      })
-      .from(proposalsTable)
-      .leftJoin(usersTable, eq(proposalsTable.userId, usersTable.id))
-      .where(eq(proposalsTable.cargoId, id))
-      .orderBy(sql`${proposalsTable.createdAt} DESC`);
+    const { data: proposals } = await supabase
+      .from('proposals')
+      .select('*, profiles(name, role, company)')
+      .eq('cargo_id', id)
+      .order('created_at', { ascending: false });
 
     return {
-      ...cargo,
-      shipperName: cargo.shipperName ?? 'Desconhecido',
-      proposals: proposals.map((p) => ({
-        ...p,
-        userName: p.userName ?? 'Desconhecido',
-        userRole: p.userRole ?? 'motorista',
+      id: cargo.id,
+      title: cargo.title,
+      origin: cargo.origin,
+      destination: cargo.destination,
+      value: cargo.value,
+      weight: cargo.weight,
+      description: cargo.description,
+      status: cargo.status,
+      shipperId: cargo.shipper_id,
+      shipperName: (cargo as any).profiles?.name ?? 'Desconhecido',
+      proposalCount: cargo.proposal_count,
+      imageUrl: cargo.image_url ?? null,
+      createdAt: cargo.created_at,
+      proposals: (proposals ?? []).map((p: any) => ({
+        id: p.id,
+        cargoId: p.cargo_id,
+        userId: p.user_id,
+        userName: p.profiles?.name ?? 'Desconhecido',
+        userRole: p.profiles?.role ?? 'motorista',
+        company: p.profiles?.company ?? null,
+        value: p.value,
+        message: p.message,
+        status: p.status,
+        createdAt: p.created_at,
       })),
     };
   }

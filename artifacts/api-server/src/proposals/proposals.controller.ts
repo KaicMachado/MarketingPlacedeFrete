@@ -11,7 +11,7 @@ import {
   Inject,
 } from '@nestjs/common';
 import { ProposalsService } from './proposals.service.js';
-import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
+import { SupabaseAuthGuard } from '../auth/guards/supabase-auth.guard.js';
 import { RolesGuard } from '../auth/guards/roles.guard.js';
 import { Roles } from '../auth/decorators/roles.decorator.js';
 
@@ -20,7 +20,7 @@ export class ProposalsController {
   constructor(@Inject(ProposalsService) private proposalsService: ProposalsService) {}
 
   @Post()
-  @UseGuards(JwtAuthGuard, RolesGuard)
+  @UseGuards(SupabaseAuthGuard, RolesGuard)
   @Roles('transportadora', 'motorista')
   @HttpCode(HttpStatus.CREATED)
   createProposal(@Body() body: any, @Request() req: any) {
@@ -28,13 +28,13 @@ export class ProposalsController {
   }
 
   @Get()
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(SupabaseAuthGuard)
   getMyProposals(@Request() req: any) {
     return this.proposalsService.getMyProposals(req.user.id);
   }
 
   @Post(':id/accept')
-  @UseGuards(JwtAuthGuard, RolesGuard)
+  @UseGuards(SupabaseAuthGuard, RolesGuard)
   @Roles('embarcador')
   acceptProposal(@Param('id') id: string, @Request() req: any) {
     return this.proposalsService.acceptProposal(id, req.user.id);
