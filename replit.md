@@ -8,21 +8,24 @@ Plataforma completa de marketplace de fretes com autenticação JWT, três tipos
 
 - **Monorepo**: pnpm workspaces
 - **Node.js**: 24
-- **API**: Express 5 com JWT + bcryptjs
+- **API**: NestJS 11 com tsx (sem emitDecoratorMetadata — usa @Inject() explícito)
 - **Frontend**: React + Vite + TailwindCSS + React Query
 - **Banco de dados**: PostgreSQL + Drizzle ORM
 - **Validação**: Zod (gerado via OpenAPI/Orval)
-- **Auth**: JWT (jsonwebtoken)
+- **Auth**: JWT via @nestjs/jwt + bcryptjs + passport-jwt
 
 ## Estrutura
 
 ```text
 artifacts/
-├── api-server/         # API REST Express (porta via $PORT)
+├── api-server/         # API REST NestJS (porta via $PORT, padrão 3000)
 │   └── src/
-│       ├── routes/     # auth, cargos, proposals, dashboard
-│       ├── middlewares/ # requireAuth, requireRole
-│       └── lib/        # jwt.ts, logger.ts
+│       ├── main.ts            # Bootstrap NestJS
+│       ├── app.module.ts      # Módulo raiz
+│       ├── auth/              # AuthModule: register, login, JWT guard/strategy
+│       ├── cargos/            # CargosModule: CRUD de cargas
+│       ├── proposals/         # ProposalsModule: propostas
+│       └── dashboard/         # DashboardModule: estatísticas
 └── freight-market/     # Frontend React + Vite (porta 22220)
     └── src/
         ├── pages/      # login, register, dashboard, cargos, etc.
@@ -38,6 +41,19 @@ lib/
         ├── users.ts
         ├── cargos.ts
         └── proposals.ts
+```
+
+## Detalhes Técnicos - NestJS sem emitDecoratorMetadata
+
+O api-server usa NestJS com `tsx` (esbuild), que não suporta `emitDecoratorMetadata`.
+Para contornar isso, todos os construtores usam `@Inject(ServiceClass)` explícito:
+
+```typescript
+// Correto — não depende de reflective metadata:
+constructor(@Inject(JwtService) private jwtService: JwtService) {}
+
+// Errado — dependeria de emitDecoratorMetadata:
+constructor(private jwtService: JwtService) {}
 ```
 
 ## Tipos de Usuário
@@ -100,5 +116,5 @@ pnpm --filter @workspace/api-spec run codegen
 
 - Senhas hasheadas com bcryptjs (salt 10)
 - JWT com expiração de 7 dias
-- Autorização por papel em todos os endpoints protegidos
-- Validação de inputs com Zod em todas as rotas
+- Autorização por papel em todos os endpoints protegidos (RolesGuard)
+- Validação de inputs em todas as rotas
