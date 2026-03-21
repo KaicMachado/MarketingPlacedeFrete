@@ -18,6 +18,7 @@ export default function CargoDetail() {
   const { data: cargo, isLoading } = useGetCargo(id!, { request: getAuthOptions() });
   
   const { mutate: accept, isPending: isAccepting } = useAcceptProposal({
+    request: getAuthOptions(),
     mutation: {
       onSuccess: () => {
         toast({ title: "Sucesso!", description: "Proposta aceita. O transportador foi notificado." });

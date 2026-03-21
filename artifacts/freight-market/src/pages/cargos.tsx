@@ -1,11 +1,12 @@
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { useListCargos, useCreateProposal, Cargo, CargoStatus } from "@workspace/api-client-react";
 import { getAuthOptions, formatCurrency, formatWeight } from "@/lib/utils";
 import { useAuth } from "@/contexts/auth-context";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { MapPin, Scale, DollarSign, PackageOpen, Loader2, ArrowRight, Truck } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import { Scale, DollarSign, PackageOpen, Loader2, ArrowRight, Truck, Search, X } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { useForm } from "react-hook-form";
@@ -24,11 +25,13 @@ export default function CargosList() {
   const { user } = useAuth();
   const { data: cargos, isLoading, refetch } = useListCargos({ status: CargoStatus.open }, { request: getAuthOptions() });
   const [selectedCargo, setSelectedCargo] = useState<Cargo | null>(null);
-  
+  const [search, setSearch] = useState("");
+
   const { toast } = useToast();
   const form = useForm<ProposalForm>({ resolver: zodResolver(proposalSchema) });
 
   const { mutate: submitProposal, isPending } = useCreateProposal({
+    request: getAuthOptions(),
     mutation: {
       onSuccess: () => {
         toast({ title: "Sucesso!", description: "Sua proposta foi enviada." });
@@ -52,6 +55,17 @@ export default function CargosList() {
     form.reset({ value: cargo.value });
   };
 
+  const filteredCargos = useMemo(() => {
+    if (!cargos) return [];
+    if (!search.trim()) return cargos;
+    const term = search.toLowerCase().trim();
+    return cargos.filter(c =>
+      c.title.toLowerCase().includes(term) ||
+      c.origin.toLowerCase().includes(term) ||
+      c.destination.toLowerCase().includes(term)
+    );
+  }, [cargos, search]);
+
   if (isLoading) return (
     <div className="h-[60vh] flex flex-col items-center justify-center gap-4">
       <Loader2 className="w-12 h-12 animate-spin text-primary" />
@@ -68,7 +82,35 @@ export default function CargosList() {
           <h1 className="text-4xl font-display font-bold text-foreground">Buscar Cargas</h1>
           <p className="text-muted-foreground mt-2 text-lg">Encontre as melhores oportunidades de frete no mercado.</p>
         </div>
+        {cargos && cargos.length > 0 && (
+          <div className="flex items-center text-sm text-slate-500 bg-slate-50 border border-slate-200 px-3 py-2 rounded-xl">
+            <span className="font-bold text-foreground mr-1">{filteredCargos.length}</span>
+            {search ? `de ${cargos.length} cargas encontradas` : "cargas disponíveis"}
+          </div>
+        )}
       </div>
+
+      {/* Search bar */}
+      {cargos && cargos.length > 0 && (
+        <div className="relative">
+          <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400 pointer-events-none" />
+          <Input
+            type="text"
+            value={search}
+            onChange={e => setSearch(e.target.value)}
+            placeholder="Buscar por título, cidade de origem ou destino..."
+            className="pl-12 pr-12 h-14 rounded-2xl border-border/60 bg-white shadow-sm text-base focus-visible:ring-2 focus-visible:ring-primary/40"
+          />
+          {search && (
+            <button
+              onClick={() => setSearch("")}
+              className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition-colors"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          )}
+        </div>
+      )}
 
       {(!cargos || cargos.length === 0) ? (
         <Card className="py-20 bg-slate-50/50 border-dashed rounded-3xl">
@@ -80,9 +122,22 @@ export default function CargosList() {
             <p className="text-muted-foreground mt-2 max-w-md mx-auto text-lg">As cargas são publicadas a todo momento. Fique de olho ou ajuste seus filtros.</p>
           </div>
         </Card>
+      ) : filteredCargos.length === 0 ? (
+        <Card className="py-20 bg-slate-50/50 border-dashed rounded-3xl">
+          <div className="text-center">
+            <div className="w-24 h-24 bg-slate-200/50 rounded-full flex items-center justify-center mx-auto mb-6">
+              <Search className="w-12 h-12 text-slate-400" />
+            </div>
+            <h3 className="text-2xl font-display font-bold text-foreground">Nenhuma carga encontrada</h3>
+            <p className="text-muted-foreground mt-2 max-w-md mx-auto text-lg">Tente buscar por outro termo, cidade ou rota.</p>
+            <Button variant="outline" className="mt-6 rounded-xl" onClick={() => setSearch("")}>
+              <X className="w-4 h-4 mr-2" /> Limpar busca
+            </Button>
+          </div>
+        </Card>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-8">
-          {cargos.map((cargo) => (
+          {filteredCargos.map((cargo) => (
             <Card key={cargo.id} className="group overflow-hidden flex flex-col rounded-3xl border-border/60 hover:shadow-2xl hover:shadow-primary/5 transition-all duration-300 hover:-translate-y-1">
               <div className="p-6 border-b border-border/40 bg-slate-50/50 flex-1 relative overflow-hidden">
                 <div className="absolute top-0 right-0 w-32 h-32 bg-primary/5 rounded-full blur-3xl -mr-10 -mt-10" />
