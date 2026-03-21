@@ -12,7 +12,7 @@ import {
   Inject,
 } from '@nestjs/common';
 import { CargosService } from './cargos.service.js';
-import { SupabaseAuthGuard } from '../auth/guards/supabase-auth.guard.js';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import { RolesGuard } from '../auth/guards/roles.guard.js';
 import { Roles } from '../auth/decorators/roles.decorator.js';
 
@@ -26,13 +26,13 @@ export class CargosController {
   }
 
   @Get('my')
-  @UseGuards(SupabaseAuthGuard)
+  @UseGuards(JwtAuthGuard)
   getMyCargos(@Request() req: any) {
     return this.cargosService.getMyCargos(req.user.id);
   }
 
   @Post()
-  @UseGuards(SupabaseAuthGuard, RolesGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('embarcador')
   @HttpCode(HttpStatus.CREATED)
   createCargo(@Body() body: any, @Request() req: any) {

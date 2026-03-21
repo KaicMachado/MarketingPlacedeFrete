@@ -4,7 +4,10 @@ import {
   ForbiddenException,
   BadRequestException,
 } from '@nestjs/common';
-import { supabase } from '../supabase.js';
+import { db } from '@workspace/db';
+import { proposalsTable, cargosTable, usersTable } from '@workspace/db/schema';
+import { eq, desc, sql } from 'drizzle-orm';
+import { randomUUID } from 'crypto';
 
 interface CreateProposalDto {
   cargoId: string;
@@ -19,110 +22,104 @@ export class ProposalsService {
       throw new BadRequestException('Campos obrigatórios: cargoId, value');
     }
 
-    const { data: cargo, error: cargoError } = await supabase
-      .from('cargos')
-      .select('id, status')
-      .eq('id', dto.cargoId)
-      .single();
-
-    if (cargoError || !cargo) throw new NotFoundException('Carga não encontrada');
+    const [cargo] = await db.select().from(cargosTable).where(eq(cargosTable.id, dto.cargoId)).limit(1);
+    if (!cargo) throw new NotFoundException('Carga não encontrada');
     if (cargo.status !== 'open') {
       throw new BadRequestException('Esta carga não está disponível para propostas');
     }
 
-    const { data: proposal, error } = await supabase
-      .from('proposals')
-      .insert({
-        cargo_id: dto.cargoId,
-        user_id: userId,
-        value: dto.value,
-        message: dto.message ?? null,
-        status: 'pending',
-      })
-      .select('*, profiles(name, role, company)')
-      .single();
+    const id = randomUUID();
+    const [proposal] = await db.insert(proposalsTable).values({
+      id,
+      cargoId: dto.cargoId,
+      userId,
+      value: Number(dto.value),
+      message: dto.message ?? null,
+      status: 'pending',
+    }).returning();
 
-    if (error) throw new BadRequestException(error.message);
+    await db.update(cargosTable)
+      .set({ proposalCount: sql`${cargosTable.proposalCount} + 1` })
+      .where(eq(cargosTable.id, dto.cargoId));
 
-    await supabase.rpc('increment_proposal_count', { cargo_id: dto.cargoId });
+    const [proposer] = await db.select().from(usersTable).where(eq(usersTable.id, userId)).limit(1);
 
     return {
       id: proposal.id,
-      cargoId: proposal.cargo_id,
-      userId: proposal.user_id,
-      userName: (proposal as any).profiles?.name ?? 'Desconhecido',
-      userRole: (proposal as any).profiles?.role ?? 'motorista',
-      company: (proposal as any).profiles?.company ?? null,
+      cargoId: proposal.cargoId,
+      userId: proposal.userId,
+      userName: proposer?.name ?? 'Desconhecido',
+      userRole: proposer?.role ?? 'motorista',
+      company: proposer?.company ?? null,
       value: proposal.value,
-      message: proposal.message,
+      message: proposal.message ?? null,
       status: proposal.status,
-      createdAt: proposal.created_at,
+      createdAt: proposal.createdAt,
     };
   }
 
   async getMyProposals(userId: string) {
-    const { data, error } = await supabase
-      .from('proposals')
-      .select('*, profiles(name, role, company), cargos(title, origin, destination)')
-      .eq('user_id', userId)
-      .order('created_at', { ascending: false });
+    const rows = await db
+      .select({ proposal: proposalsTable, cargo: cargosTable, proposer: usersTable })
+      .from(proposalsTable)
+      .leftJoin(cargosTable, eq(proposalsTable.cargoId, cargosTable.id))
+      .leftJoin(usersTable, eq(proposalsTable.userId, usersTable.id))
+      .where(eq(proposalsTable.userId, userId))
+      .orderBy(desc(proposalsTable.createdAt));
 
-    if (error) throw new BadRequestException(error.message);
-
-    return (data ?? []).map((p: any) => ({
-      id: p.id,
-      cargoId: p.cargo_id,
-      userId: p.user_id,
-      userName: p.profiles?.name ?? 'Desconhecido',
-      userRole: p.profiles?.role ?? 'motorista',
-      company: p.profiles?.company ?? null,
-      value: p.value,
-      message: p.message,
-      status: p.status,
-      createdAt: p.created_at,
-      cargoTitle: p.cargos?.title ?? 'Carga removida',
-      cargoOrigin: p.cargos?.origin ?? '',
-      cargoDestination: p.cargos?.destination ?? '',
+    return rows.map(r => ({
+      id: r.proposal.id,
+      cargoId: r.proposal.cargoId,
+      userId: r.proposal.userId,
+      userName: r.proposer?.name ?? 'Desconhecido',
+      userRole: r.proposer?.role ?? 'motorista',
+      company: r.proposer?.company ?? null,
+      value: r.proposal.value,
+      message: r.proposal.message ?? null,
+      status: r.proposal.status,
+      createdAt: r.proposal.createdAt,
+      cargoTitle: r.cargo?.title ?? 'Carga removida',
+      cargoOrigin: r.cargo?.origin ?? '',
+      cargoDestination: r.cargo?.destination ?? '',
     }));
   }
 
   async acceptProposal(proposalId: string, userId: string) {
-    const { data: proposal, error: pErr } = await supabase
-      .from('proposals')
-      .select('*, cargos(shipper_id)')
-      .eq('id', proposalId)
-      .single();
+    const rows = await db
+      .select({ proposal: proposalsTable, cargo: cargosTable, proposer: usersTable })
+      .from(proposalsTable)
+      .leftJoin(cargosTable, eq(proposalsTable.cargoId, cargosTable.id))
+      .leftJoin(usersTable, eq(proposalsTable.userId, usersTable.id))
+      .where(eq(proposalsTable.id, proposalId))
+      .limit(1);
 
-    if (pErr || !proposal) throw new NotFoundException('Proposta não encontrada');
-    if ((proposal as any).cargos?.shipper_id !== userId) {
+    if (rows.length === 0) throw new NotFoundException('Proposta não encontrada');
+    const { proposal, cargo, proposer } = rows[0];
+
+    if (cargo?.shipperId !== userId) {
       throw new ForbiddenException('Acesso negado');
     }
 
-    const { data: updated, error } = await supabase
-      .from('proposals')
-      .update({ status: 'accepted' })
-      .eq('id', proposalId)
-      .select('*, profiles(name, role, company)')
-      .single();
+    const [updated] = await db.update(proposalsTable)
+      .set({ status: 'accepted' })
+      .where(eq(proposalsTable.id, proposalId))
+      .returning();
 
-    if (error) throw new BadRequestException(error.message);
-
-    await supabase
-      .from('cargos')
-      .update({ status: 'assigned' })
-      .eq('id', proposal.cargo_id);
+    await db.update(cargosTable)
+      .set({ status: 'assigned' })
+      .where(eq(cargosTable.id, proposal.cargoId));
 
     return {
       id: updated.id,
-      cargoId: updated.cargo_id,
-      userId: updated.user_id,
-      userName: (updated as any).profiles?.name ?? 'Desconhecido',
-      userRole: (updated as any).profiles?.role ?? 'motorista',
-      company: (updated as any).profiles?.company ?? null,
+      cargoId: updated.cargoId,
+      userId: updated.userId,
+      userName: proposer?.name ?? 'Desconhecido',
+      userRole: proposer?.role ?? 'motorista',
+      company: proposer?.company ?? null,
       value: updated.value,
-      message: updated.message,
+      message: updated.message ?? null,
       status: updated.status,
-      createdAt: updated.created_at,
+      createdAt: updated.createdAt,
     };
   }
 }

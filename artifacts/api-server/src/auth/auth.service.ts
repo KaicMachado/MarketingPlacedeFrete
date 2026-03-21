@@ -4,7 +4,13 @@ import {
   ConflictException,
   BadRequestException,
 } from '@nestjs/common';
-import { supabase } from '../supabase.js';
+import { JwtService } from '@nestjs/jwt';
+import { Inject } from '@nestjs/common';
+import bcrypt from 'bcryptjs';
+import { db } from '@workspace/db';
+import { usersTable } from '@workspace/db/schema';
+import { eq } from 'drizzle-orm';
+import { randomUUID } from 'crypto';
 
 interface RegisterDto {
   name: string;
@@ -21,6 +27,8 @@ interface LoginDto {
 
 @Injectable()
 export class AuthService {
+  constructor(@Inject(JwtService) private jwtService: JwtService) {}
+
   async register(dto: RegisterDto) {
     if (!dto.name || !dto.email || !dto.password || !dto.role) {
       throw new BadRequestException('Campos obrigatórios: name, email, password, role');
@@ -29,48 +37,38 @@ export class AuthService {
       throw new BadRequestException('Role inválido. Use: embarcador, transportadora, motorista');
     }
 
-    const { data: authData, error: authError } = await supabase.auth.admin.createUser({
-      email: dto.email,
-      password: dto.password,
-      email_confirm: true,
-    });
-
-    if (authError) {
-      if (authError.message.toLowerCase().includes('already')) {
-        throw new ConflictException('E-mail já cadastrado');
-      }
-      throw new BadRequestException(authError.message);
+    const existing = await db.select().from(usersTable).where(eq(usersTable.email, dto.email)).limit(1);
+    if (existing.length > 0) {
+      throw new ConflictException('E-mail já cadastrado');
     }
 
-    const { error: profileError } = await supabase.from('profiles').insert({
-      id: authData.user.id,
+    const passwordHash = await bcrypt.hash(dto.password, 10);
+    const id = randomUUID();
+
+    const [user] = await db.insert(usersTable).values({
+      id,
       name: dto.name,
-      role: dto.role,
-      company: dto.company ?? null,
-    });
-
-    if (profileError) {
-      await supabase.auth.admin.deleteUser(authData.user.id);
-      throw new BadRequestException(profileError.message);
-    }
-
-    const { data: session, error: signInError } = await supabase.auth.signInWithPassword({
       email: dto.email,
-      password: dto.password,
-    });
+      passwordHash,
+      role: dto.role as any,
+      company: dto.company ?? null,
+    }).returning();
 
-    if (signInError || !session.session) {
-      throw new BadRequestException('Usuário criado mas falha ao gerar token');
-    }
+    const token = this.jwtService.sign({
+      id: user.id,
+      email: user.email,
+      role: user.role,
+      name: user.name,
+    });
 
     return {
-      token: session.session.access_token,
+      token,
       user: {
-        id: authData.user.id,
-        name: dto.name,
-        email: dto.email,
-        role: dto.role,
-        company: dto.company ?? null,
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        role: user.role,
+        company: user.company ?? null,
       },
     };
   }
@@ -80,41 +78,44 @@ export class AuthService {
       throw new BadRequestException('E-mail e senha são obrigatórios');
     }
 
-    const { data, error } = await supabase.auth.signInWithPassword({
-      email: dto.email,
-      password: dto.password,
-    });
-
-    if (error || !data.session) {
+    const [user] = await db.select().from(usersTable).where(eq(usersTable.email, dto.email)).limit(1);
+    if (!user) {
       throw new UnauthorizedException('E-mail ou senha inválidos');
     }
 
-    const { data: profile } = await supabase
-      .from('profiles')
-      .select('name, role, company')
-      .eq('id', data.user.id)
-      .single();
+    const valid = await bcrypt.compare(dto.password, user.passwordHash);
+    if (!valid) {
+      throw new UnauthorizedException('E-mail ou senha inválidos');
+    }
+
+    const token = this.jwtService.sign({
+      id: user.id,
+      email: user.email,
+      role: user.role,
+      name: user.name,
+    });
 
     return {
-      token: data.session.access_token,
+      token,
       user: {
-        id: data.user.id,
-        name: profile?.name ?? '',
-        email: data.user.email,
-        role: profile?.role ?? 'motorista',
-        company: profile?.company ?? null,
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        role: user.role,
+        company: user.company ?? null,
       },
     };
   }
 
   async getMe(userId: string) {
-    const { data: profile, error } = await supabase
-      .from('profiles')
-      .select('id, name, role, company')
-      .eq('id', userId)
-      .single();
-
-    if (error || !profile) throw new UnauthorizedException('Usuário não encontrado');
-    return profile;
+    const [user] = await db.select().from(usersTable).where(eq(usersTable.id, userId)).limit(1);
+    if (!user) throw new UnauthorizedException('Usuário não encontrado');
+    return {
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      role: user.role,
+      company: user.company ?? null,
+    };
   }
 }

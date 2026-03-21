@@ -5,7 +5,6 @@ import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { ArrowLeft, ArrowRight, Loader2, Save, PackageSearch, MapPin, DollarSign, AlignLeft, Image, Upload } from "lucide-react";
 import { getAuthOptions } from "@/lib/utils";
-import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/contexts/auth-context";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -46,12 +45,20 @@ export default function CreateCargo() {
   };
 
   const uploadImage = async (file: File): Promise<string | null> => {
-    const ext = file.name.split(".").pop();
-    const path = `cargo-${Date.now()}.${ext}`;
-    const { error } = await supabase.storage.from("cargo-images").upload(path, file, { upsert: false });
-    if (error) return null;
-    const { data } = supabase.storage.from("cargo-images").getPublicUrl(path);
-    return data.publicUrl;
+    const formData = new FormData();
+    formData.append("file", file);
+    try {
+      const res = await fetch("/api/upload/image", {
+        method: "POST",
+        headers: getAuthOptions(token).headers,
+        body: formData,
+      });
+      if (!res.ok) return null;
+      const data = await res.json();
+      return data.url ?? null;
+    } catch {
+      return null;
+    }
   };
 
   const onSubmit = async (data: CargoForm) => {
@@ -204,7 +211,7 @@ export default function CreateCargo() {
           </CardContent>
         </Card>
 
-        {/* Section 4: Foto da Carga (Supabase Storage) */}
+        {/* Section 4: Foto da Carga */}
         <Card className="rounded-3xl border-border/60 shadow-sm overflow-hidden">
           <div className="bg-slate-50/80 px-6 py-4 border-b border-border/40 flex items-center gap-3">
             <div className="w-10 h-10 rounded-lg bg-purple-100 flex items-center justify-center">

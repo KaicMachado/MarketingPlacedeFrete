@@ -1,6 +1,5 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
 import { useLocation } from "wouter";
-import { supabase } from "@/lib/supabase";
 
 interface AuthUser {
   id: string;
@@ -27,58 +26,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [, setLocation] = useLocation();
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      if (session) {
-        setToken(session.access_token);
-        fetchProfile(session.user.id, session.access_token);
-      } else {
-        const storedToken = localStorage.getItem("token");
-        if (storedToken) {
-          restoreFromToken(storedToken);
-        } else {
-          setIsLoading(false);
-        }
-      }
-    });
-
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(
-      async (_event, session) => {
-        if (session) {
-          setToken(session.access_token);
-          localStorage.setItem("token", session.access_token);
-          fetchProfile(session.user.id, session.access_token);
-        } else {
-          setUser(null);
-          setToken(null);
-          localStorage.removeItem("token");
-        }
-      }
-    );
-
-    return () => subscription.unsubscribe();
-  }, []);
-
-  async function fetchProfile(userId: string, accessToken: string) {
-    try {
-      const res = await fetch("/api/auth/me", {
-        headers: { Authorization: `Bearer ${accessToken}` },
-      });
-      if (res.ok) {
-        const profile = await res.json();
-        setUser({
-          id: userId,
-          name: profile.name,
-          email: profile.email ?? "",
-          role: profile.role,
-          company: profile.company ?? null,
-        });
-      }
-    } catch (err) {
-      console.error("Failed to fetch profile", err);
-    } finally {
+    const storedToken = localStorage.getItem("token");
+    if (storedToken) {
+      restoreFromToken(storedToken);
+    } else {
       setIsLoading(false);
     }
-  }
+  }, []);
 
   async function restoreFromToken(storedToken: string) {
     try {
@@ -111,8 +65,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(newUser);
   };
 
-  const handleLogout = async () => {
-    await supabase.auth.signOut();
+  const handleLogout = () => {
     localStorage.removeItem("token");
     setToken(null);
     setUser(null);

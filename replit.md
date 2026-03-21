@@ -85,6 +85,10 @@ constructor(private jwtService: JwtService) {}
 ### Dashboard
 - `GET /api/dashboard/stats` — Estatísticas do usuário atual
 
+### Upload
+- `POST /api/upload/image` — Upload de imagem de carga (multipart/form-data, requer auth)
+- `GET /api/uploads/:filename` — Serve arquivos estáticos (pasta `uploads/`)
+
 ## Como Rodar
 
 O projeto já roda automaticamente no Replit. Para rodar manualmente:

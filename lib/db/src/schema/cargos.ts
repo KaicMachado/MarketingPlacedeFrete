@@ -12,6 +12,7 @@ export const cargosTable = pgTable("cargos", {
   value: real("value").notNull(),
   weight: real("weight").notNull(),
   description: text("description"),
+  imageUrl: text("image_url"),
   status: cargoStatusEnum("status").notNull().default("open"),
   shipperId: text("shipper_id").notNull(),
   proposalCount: integer("proposal_count").notNull().default(0),
