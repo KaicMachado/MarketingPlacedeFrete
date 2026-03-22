@@ -1,15 +1,17 @@
 import React from "react";
 import { Link, useLocation } from "wouter";
 import { useAuth } from "@/contexts/auth-context";
-import { 
-  LayoutDashboard, 
-  PackageSearch, 
-  PackagePlus, 
-  FileText, 
-  LogOut, 
+import {
+  LayoutDashboard,
+  PackageSearch,
+  PackagePlus,
+  FileText,
+  LogOut,
   Truck,
   Menu,
-  X
+  X,
+  ClipboardList,
+  MessageSquare,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { motion, AnimatePresence } from "framer-motion";
@@ -25,9 +27,17 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
   const navItems = [
     { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard, roles: ["embarcador", "transportadora", "motorista"] },
     { label: "Buscar Cargas", href: "/cargos", icon: PackageSearch, roles: ["embarcador", "transportadora", "motorista"] },
+
+    // Embarcador
     { label: "Minhas Cargas", href: "/my-cargos", icon: FileText, roles: ["embarcador"] },
     { label: "Nova Carga", href: "/cargos/new", icon: PackagePlus, roles: ["embarcador"] },
-    { label: "Minhas Propostas", href: "/my-proposals", icon: FileText, roles: ["transportadora", "motorista"] },
+
+    // Transportadora: Negociações com embarcadores + Gestão de motoristas
+    { label: "Minhas Propostas", href: "/my-proposals", icon: MessageSquare, roles: ["transportadora"], description: "Chat com embarcadores" },
+    { label: "Motoristas Atribuídos", href: "/my-assignments", icon: ClipboardList, roles: ["transportadora"], description: "Chat com motoristas" },
+
+    // Motorista: apenas atribuições recebidas de transportadoras
+    { label: "Minhas Atribuições", href: "/my-assignments", icon: ClipboardList, roles: ["motorista"], description: "Chat com transportadoras" },
   ].filter(item => item.roles.includes(user.role));
 
   const NavLinks = ({ onClick }: { onClick?: () => void }) => (
@@ -36,21 +46,31 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
         const isActive = location === item.href || (item.href !== "/dashboard" && location.startsWith(item.href));
         const Icon = item.icon;
         return (
-          <Link key={item.href} href={item.href} onClick={onClick}>
+          <Link key={`${item.href}-${item.label}`} href={item.href} onClick={onClick}>
             <div className={cn(
-              "flex items-center gap-3 px-4 py-3.5 rounded-xl transition-all duration-200 cursor-pointer font-semibold text-sm",
-              isActive 
-                ? "bg-primary text-primary-foreground shadow-lg shadow-primary/20" 
+              "flex items-start gap-3 px-4 py-3.5 rounded-xl transition-all duration-200 cursor-pointer font-semibold text-sm",
+              isActive
+                ? "bg-primary text-primary-foreground shadow-lg shadow-primary/20"
                 : "text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground"
             )}>
-              <Icon className={cn("w-5 h-5", isActive ? "text-primary-foreground" : "text-sidebar-foreground/50")} />
-              {item.label}
+              <Icon className={cn("w-5 h-5 mt-0.5 shrink-0", isActive ? "text-primary-foreground" : "text-sidebar-foreground/50")} />
+              <div>
+                <p>{item.label}</p>
+                {(item as any).description && (
+                  <p className={cn("text-xs font-normal mt-0.5", isActive ? "text-primary-foreground/70" : "text-sidebar-foreground/40")}>
+                    {(item as any).description}
+                  </p>
+                )}
+              </div>
             </div>
           </Link>
         );
       })}
     </>
   );
+
+  const roleLabel = user.role === "embarcador" ? "Embarcador" : user.role === "transportadora" ? "Transportadora" : "Motorista";
+  const roleColor = user.role === "embarcador" ? "bg-blue-500/20 text-blue-400" : user.role === "transportadora" ? "bg-purple-500/20 text-purple-400" : "bg-emerald-500/20 text-emerald-400";
 
   return (
     <div className="min-h-screen bg-background flex flex-col md:flex-row">
@@ -62,7 +82,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
           </div>
           <span className="font-display font-bold text-2xl tracking-tight text-sidebar-foreground">FreteFácil</span>
         </div>
-        
+
         <div className="flex-1 py-8 px-4 space-y-2 overflow-y-auto">
           <div className="px-4 pb-4">
             <p className="text-xs font-bold text-sidebar-foreground/40 uppercase tracking-wider">Menu Principal</p>
@@ -71,13 +91,15 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
         </div>
 
         <div className="p-6 border-t border-sidebar-border/50">
-          <div className="bg-sidebar-accent/50 rounded-2xl p-4 mb-4 border border-sidebar-border flex items-center gap-3">
-            <div className="w-10 h-10 rounded-full bg-primary/20 flex items-center justify-center text-primary-foreground font-bold border border-primary/30">
-              {user.name.charAt(0).toUpperCase()}
-            </div>
-            <div className="flex-1 overflow-hidden">
-              <p className="font-semibold text-sm text-sidebar-foreground truncate">{user.name}</p>
-              <p className="text-xs text-sidebar-foreground/60 capitalize mt-0.5">{user.role}</p>
+          <div className="bg-sidebar-accent/50 rounded-2xl p-4 mb-4 border border-sidebar-border">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-full bg-primary/20 flex items-center justify-center text-primary-foreground font-bold border border-primary/30">
+                {user.name.charAt(0).toUpperCase()}
+              </div>
+              <div className="flex-1 overflow-hidden">
+                <p className="font-semibold text-sm text-sidebar-foreground truncate">{user.name}</p>
+                <span className={cn("text-xs font-bold px-2 py-0.5 rounded-full mt-0.5 inline-block", roleColor)}>{roleLabel}</span>
+              </div>
             </div>
           </div>
           <Button variant="ghost" className="w-full justify-start text-sidebar-foreground/70 hover:text-red-400 hover:bg-red-400/10 font-semibold" onClick={logout}>
@@ -104,12 +126,12 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
       <AnimatePresence>
         {isMobileMenuOpen && (
           <>
-            <motion.div 
+            <motion.div
               initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
               className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 md:hidden"
               onClick={() => setIsMobileMenuOpen(false)}
             />
-            <motion.div 
+            <motion.div
               initial={{ x: "100%" }} animate={{ x: 0 }} exit={{ x: "100%" }}
               transition={{ type: "spring", damping: 25, stiffness: 200 }}
               className="fixed top-0 right-0 bottom-0 w-[300px] bg-sidebar z-50 md:hidden flex flex-col shadow-2xl border-l border-sidebar-border"
@@ -129,7 +151,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
                   </div>
                   <div>
                     <p className="font-semibold text-sm text-sidebar-foreground">{user.name}</p>
-                    <p className="text-xs text-sidebar-foreground/60 capitalize mt-0.5">{user.role}</p>
+                    <span className={cn("text-xs font-bold px-2 py-0.5 rounded-full mt-0.5 inline-block", roleColor)}>{roleLabel}</span>
                   </div>
                 </div>
                 <Button variant="ghost" className="w-full justify-start text-red-400 hover:text-red-300 hover:bg-red-400/10 font-semibold" onClick={logout}>

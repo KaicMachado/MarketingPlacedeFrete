@@ -5,15 +5,17 @@ import { getAuthOptions, formatCurrency, formatWeight } from "@/lib/utils";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { ArrowLeft, Loader2, DollarSign, Scale, Calendar, Check, MessageSquare, Truck, User } from "lucide-react";
+import { ArrowLeft, Loader2, DollarSign, Scale, Calendar, Check, MessageSquare, Truck, AlertCircle } from "lucide-react";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { useToast } from "@/hooks/use-toast";
 import { useQueryClient } from "@tanstack/react-query";
 import { ChatModal } from "@/components/ui/chat-modal";
+import { useAuth } from "@/contexts/auth-context";
 
 export default function CargoDetail() {
   const { id } = useParams<{ id: string }>();
+  const { user } = useAuth();
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const [chatProposal, setChatProposal] = useState<{ id: string; userName: string; value: number } | null>(null);
@@ -24,7 +26,7 @@ export default function CargoDetail() {
     request: getAuthOptions(),
     mutation: {
       onSuccess: () => {
-        toast({ title: "Sucesso!", description: "Proposta aceita. O transportador foi notificado." });
+        toast({ title: "Sucesso!", description: "Proposta aceita. A transportadora foi notificada." });
         queryClient.invalidateQueries({ queryKey: [`/api/cargos/${id}`] });
       },
       onError: (err: any) => {
@@ -40,6 +42,10 @@ export default function CargoDetail() {
   );
 
   if (!cargo) return <div>Carga não encontrada.</div>;
+
+  // Filtrar: embarcadores veem chat apenas com transportadoras
+  const proposals = (cargo.proposals ?? []).filter((p: any) => p.userRole === "transportadora");
+  const hasOtherRoleProposals = (cargo.proposals ?? []).some((p: any) => p.userRole !== "transportadora");
 
   return (
     <div className="max-w-6xl mx-auto space-y-8">
@@ -110,63 +116,68 @@ export default function CargoDetail() {
                 </div>
               </div>
               <div className="p-6 bg-slate-50/30">
-                <div className="flex items-center gap-2 text-sm text-slate-500 mb-3">
+                <div className="flex items-center gap-2 text-sm text-slate-500">
                   <Calendar className="w-4 h-4" />
                   <span className="font-medium">Publicada em {format(new Date(cargo.createdAt), "dd MMM, yyyy", { locale: ptBR })}</span>
                 </div>
                 {cargo.description && (
                   <div className="mt-4 pt-4 border-t border-slate-200">
-                    <p className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">Observações Adicionais</p>
+                    <p className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">Observações</p>
                     <p className="text-sm text-slate-700 leading-relaxed bg-white p-4 rounded-xl border border-slate-100 shadow-sm">{cargo.description}</p>
                   </div>
                 )}
               </div>
             </CardContent>
           </Card>
+
+          {/* Regras do canal */}
+          <div className="bg-blue-50 border border-blue-100 rounded-2xl p-4 flex gap-3">
+            <AlertCircle className="w-5 h-5 text-blue-500 shrink-0 mt-0.5" />
+            <div className="text-sm text-blue-700">
+              <p className="font-bold mb-1">Canal de Negociação</p>
+              <p>Como embarcador, você negocia <strong>exclusivamente com transportadoras</strong>. As transportadoras são responsáveis por designar os motoristas.</p>
+            </div>
+          </div>
         </div>
 
         {/* Right Column - Proposals */}
         <div className="lg:col-span-7 space-y-6">
           <div className="flex items-center justify-between">
             <h2 className="text-2xl font-display font-bold text-foreground flex items-center gap-3">
-              Propostas Recebidas
-              <Badge className="bg-primary text-white hover:bg-primary text-sm px-2.5 py-0.5">{cargo.proposals?.length || 0}</Badge>
+              Propostas de Transportadoras
+              <Badge className="bg-primary text-white hover:bg-primary text-sm px-2.5 py-0.5">{proposals.length}</Badge>
             </h2>
           </div>
 
-          {(!cargo.proposals || cargo.proposals.length === 0) ? (
+          {proposals.length === 0 ? (
             <Card className="py-20 bg-slate-50/50 border-dashed rounded-3xl">
               <div className="text-center text-muted-foreground">
                 <div className="w-20 h-20 bg-white rounded-full flex items-center justify-center mx-auto mb-4 border border-slate-100 shadow-sm">
-                  <MessageSquare className="w-10 h-10 text-slate-300" />
+                  <Truck className="w-10 h-10 text-slate-300" />
                 </div>
-                <h3 className="text-lg font-bold text-foreground mb-1">Nenhuma proposta ainda</h3>
-                <p>Assim que os transportadores enviarem lances, eles aparecerão aqui.</p>
+                <h3 className="text-lg font-bold text-foreground mb-1">Nenhuma proposta de transportadora</h3>
+                <p>Propostas de transportadoras aparecem aqui quando enviadas.</p>
               </div>
             </Card>
           ) : (
             <div className="space-y-4">
-              {cargo.proposals.map(proposal => (
+              {proposals.map(proposal => (
                 <Card
                   key={proposal.id}
-                  className={`rounded-3xl border transition-all duration-300 ${
-                    proposal.status === 'accepted'
-                      ? 'border-emerald-300 shadow-lg shadow-emerald-100 bg-emerald-50/30'
-                      : 'border-border/60 hover:shadow-md'
-                  }`}
+                  className={`rounded-3xl border transition-all duration-300 ${proposal.status === 'accepted' ? 'border-emerald-300 shadow-lg shadow-emerald-100 bg-emerald-50/30' : 'border-border/60 hover:shadow-md'}`}
                 >
                   <CardContent className="p-6">
                     <div className="flex flex-col sm:flex-row justify-between gap-6">
                       <div className="space-y-4 flex-1">
                         <div className="flex items-center gap-4">
-                          <div className="w-14 h-14 rounded-2xl bg-slate-100 flex items-center justify-center border border-slate-200">
-                            {proposal.userRole === "transportadora" ? <Truck className="w-7 h-7 text-slate-500" /> : <User className="w-7 h-7 text-slate-500" />}
+                          <div className="w-14 h-14 rounded-2xl bg-purple-50 flex items-center justify-center border border-purple-100">
+                            <Truck className="w-7 h-7 text-purple-500" />
                           </div>
                           <div>
                             <p className="font-display font-bold text-lg text-foreground leading-tight">{proposal.userName}</p>
-                            <div className="flex items-center gap-2 text-sm text-slate-500 capitalize font-medium mt-1">
-                              <span className="bg-slate-100 px-2 py-0.5 rounded text-xs">{proposal.userRole}</span>
-                              {proposal.company && (<><span className="w-1 h-1 rounded-full bg-slate-300" /><span>{proposal.company}</span></>)}
+                            <div className="flex items-center gap-2 mt-1">
+                              <span className="bg-purple-100 text-purple-700 px-2 py-0.5 rounded text-xs font-bold">Transportadora</span>
+                              {proposal.company && <span className="text-sm text-slate-500">{proposal.company}</span>}
                             </div>
                           </div>
                         </div>
@@ -186,7 +197,7 @@ export default function CargoDetail() {
                           </p>
                         </div>
 
-                        {/* Chat button */}
+                        {/* Chat embarcador ↔ transportadora */}
                         <Button
                           variant="outline"
                           size="sm"
@@ -205,7 +216,7 @@ export default function CargoDetail() {
                             disabled={isAccepting}
                           >
                             <Check className="w-4 h-4 mr-2 text-emerald-400" />
-                            Aceitar Lance
+                            Aceitar Proposta
                           </Button>
                         )}
 
@@ -224,7 +235,7 @@ export default function CargoDetail() {
         </div>
       </div>
 
-      {/* Chat Modal */}
+      {/* Chat Modal: embarcador ↔ transportadora */}
       {chatProposal && (
         <ChatModal
           open={!!chatProposal}
@@ -235,6 +246,7 @@ export default function CargoDetail() {
           cargoDestination={cargo.destination}
           proposalValue={chatProposal.value}
           otherPartyName={chatProposal.userName}
+          chatLabel="Negociação"
         />
       )}
     </div>

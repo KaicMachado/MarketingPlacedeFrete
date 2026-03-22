@@ -73,7 +73,8 @@ export default function CargosList() {
     </div>
   );
 
-  const canPropose = user?.role === "transportadora" || user?.role === "motorista";
+  // Apenas transportadoras enviam propostas para embarcadores
+  const canPropose = user?.role === "transportadora";
 
   return (
     <div className="space-y-8">
@@ -191,13 +192,18 @@ export default function CargosList() {
                 </div>
                 
                 {canPropose ? (
-                  <Button 
-                    className="w-full h-12 rounded-xl text-base shadow-lg shadow-primary/20" 
+                  <Button
+                    className="w-full h-12 rounded-xl text-base shadow-lg shadow-primary/20"
                     onClick={() => openProposalDialog(cargo)}
                   >
                     <Truck className="w-5 h-5 mr-2" />
                     Enviar Proposta
                   </Button>
+                ) : user?.role === "motorista" ? (
+                  <div className="bg-amber-50 border border-amber-100 rounded-xl p-3 text-center">
+                    <p className="text-xs font-bold text-amber-600 uppercase tracking-wider mb-1">Canal Transportadora</p>
+                    <p className="text-xs text-amber-700">Aguarde atribuição de uma transportadora</p>
+                  </div>
                 ) : (
                   <div className="bg-slate-50 border border-slate-100 rounded-xl p-3 text-center">
                     <p className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-1">Embarcador</p>

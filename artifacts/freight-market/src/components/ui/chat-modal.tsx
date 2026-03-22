@@ -10,7 +10,8 @@ import { ptBR } from "date-fns/locale";
 
 interface Message {
   id: string;
-  proposalId: string;
+  proposalId?: string | null;
+  assignmentId?: string | null;
   senderId: string;
   senderName: string;
   senderRole: string;
@@ -21,27 +22,32 @@ interface Message {
 interface ChatModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  proposalId: string;
+  // Identificador do canal de chat: EITHER proposalId OR assignmentId
+  proposalId?: string;
+  assignmentId?: string;
   cargoTitle: string;
   cargoOrigin?: string;
   cargoDestination?: string;
   proposalValue?: number;
   otherPartyName: string;
+  // Badge descrevendo o tipo de chat para o usuário
+  chatLabel?: string;
 }
 
-async function fetchMessages(proposalId: string): Promise<Message[]> {
-  const res = await fetch(`/api/messages?proposalId=${proposalId}`, {
-    headers: getAuthOptions().headers,
-  });
+async function fetchMessages(params: { proposalId?: string; assignmentId?: string }): Promise<Message[]> {
+  const qs = params.proposalId
+    ? `proposalId=${params.proposalId}`
+    : `assignmentId=${params.assignmentId}`;
+  const res = await fetch(`/api/messages?${qs}`, { headers: getAuthOptions().headers });
   if (!res.ok) return [];
   return res.json();
 }
 
-async function postMessage(proposalId: string, content: string): Promise<Message | null> {
+async function postMessage(params: { proposalId?: string; assignmentId?: string; content: string }): Promise<Message | null> {
   const res = await fetch("/api/messages", {
     method: "POST",
     headers: { "Content-Type": "application/json", ...getAuthOptions().headers },
-    body: JSON.stringify({ proposalId, content }),
+    body: JSON.stringify(params),
   });
   if (!res.ok) return null;
   return res.json();
@@ -51,11 +57,13 @@ export function ChatModal({
   open,
   onOpenChange,
   proposalId,
+  assignmentId,
   cargoTitle,
   cargoOrigin,
   cargoDestination,
   proposalValue,
   otherPartyName,
+  chatLabel,
 }: ChatModalProps) {
   const { user } = useAuth();
   const [messages, setMessages] = useState<Message[]>([]);
@@ -65,21 +73,24 @@ export function ChatModal({
   const bottomRef = useRef<HTMLDivElement>(null);
   const intervalRef = useRef<NodeJS.Timeout | null>(null);
 
+  const channelId = proposalId || assignmentId;
+
   const load = async () => {
-    const msgs = await fetchMessages(proposalId);
+    const msgs = await fetchMessages({ proposalId, assignmentId });
     setMessages(msgs);
   };
 
   useEffect(() => {
-    if (!open) {
+    if (!open || !channelId) {
       if (intervalRef.current) clearInterval(intervalRef.current);
       return;
     }
+    setMessages([]);
     setLoading(true);
     load().finally(() => setLoading(false));
     intervalRef.current = setInterval(load, 4000);
     return () => { if (intervalRef.current) clearInterval(intervalRef.current); };
-  }, [open, proposalId]);
+  }, [open, channelId]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -90,29 +101,37 @@ export function ChatModal({
     const text = input.trim();
     setInput("");
     setSending(true);
-    const msg = await postMessage(proposalId, text);
+    const msg = await postMessage({ proposalId, assignmentId, content: text });
     if (msg) setMessages(prev => [...prev, msg]);
     setSending(false);
   };
 
   const handleKey = (e: React.KeyboardEvent) => {
-    if (e.key === "Enter" && !e.shiftKey) {
-      e.preventDefault();
-      send();
-    }
+    if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); }
+  };
+
+  const roleColor = (role: string) => {
+    if (role === "embarcador") return "text-blue-400";
+    if (role === "transportadora") return "text-purple-400";
+    return "text-emerald-400";
   };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[540px] p-0 overflow-hidden rounded-3xl flex flex-col max-h-[85vh]">
+      <DialogContent className="sm:max-w-[560px] p-0 overflow-hidden rounded-3xl flex flex-col max-h-[88vh]">
         {/* Header */}
         <div className="bg-primary px-6 py-5 shrink-0">
           <DialogHeader>
             <DialogTitle className="text-white font-display text-lg leading-tight">
-              <span className="flex items-center gap-2 mb-1">
+              <div className="flex items-center gap-2 mb-1">
                 <MessageSquare className="w-5 h-5 opacity-80" />
-                Chat com {otherPartyName}
-              </span>
+                <span>Chat com {otherPartyName}</span>
+                {chatLabel && (
+                  <span className="ml-1 text-xs bg-white/20 px-2.5 py-1 rounded-full font-bold">
+                    {chatLabel}
+                  </span>
+                )}
+              </div>
             </DialogTitle>
             <div className="mt-2 text-primary-foreground/80 text-sm space-y-1">
               <p className="font-semibold text-white/90 line-clamp-1">{cargoTitle}</p>
@@ -124,7 +143,7 @@ export function ChatModal({
                 </div>
               )}
               {proposalValue != null && (
-                <p className="text-xs font-bold text-white/70">Lance: {formatCurrency(proposalValue)}</p>
+                <p className="text-xs font-bold text-white/70">Valor: {formatCurrency(proposalValue)}</p>
               )}
             </div>
           </DialogHeader>
@@ -154,13 +173,13 @@ export function ChatModal({
                       : "bg-white text-foreground rounded-bl-sm border border-slate-100"
                   )}>
                     {!isMe && (
-                      <p className={cn("text-[10px] font-bold uppercase tracking-wider mb-1", isMe ? "text-primary-foreground/70" : "text-primary")}>
+                      <p className={cn("text-[10px] font-bold uppercase tracking-wider mb-1", roleColor(msg.senderRole))}>
                         {msg.senderName}
                       </p>
                     )}
                     <p className="text-sm leading-relaxed whitespace-pre-wrap break-words">{msg.content}</p>
                     <p className={cn("text-[10px] mt-1 text-right", isMe ? "text-primary-foreground/60" : "text-slate-400")}>
-                      {format(new Date(msg.createdAt), "HH:mm", { locale: ptBR })}
+                      {format(new Date(msg.createdAt), "dd/MM HH:mm", { locale: ptBR })}
                     </p>
                   </div>
                 </div>
@@ -191,7 +210,7 @@ export function ChatModal({
               {sending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
             </Button>
           </div>
-          <p className="text-[10px] text-slate-400 mt-1.5 text-center">Atualizado automaticamente a cada 4 segundos</p>
+          <p className="text-[10px] text-slate-400 mt-1.5 text-center">Visível apenas para você e {otherPartyName} · Histórico salvo</p>
         </div>
       </DialogContent>
     </Dialog>

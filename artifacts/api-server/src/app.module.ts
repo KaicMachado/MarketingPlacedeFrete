@@ -5,8 +5,9 @@ import { ProposalsModule } from './proposals/proposals.module.js';
 import { DashboardModule } from './dashboard/dashboard.module.js';
 import { UploadModule } from './upload/upload.module.js';
 import { MessagesModule } from './messages/messages.module.js';
+import { AssignmentsModule } from './assignments/assignments.module.js';
 
 @Module({
-  imports: [AuthModule, CargosModule, ProposalsModule, DashboardModule, UploadModule, MessagesModule],
+  imports: [AuthModule, CargosModule, ProposalsModule, DashboardModule, UploadModule, MessagesModule, AssignmentsModule],
 })
 export class AppModule {}

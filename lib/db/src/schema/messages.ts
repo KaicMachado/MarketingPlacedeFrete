@@ -4,7 +4,8 @@ import { z } from "zod/v4";
 
 export const messagesTable = pgTable("messages", {
   id: text("id").primaryKey(),
-  proposalId: text("proposal_id").notNull(),
+  proposalId: text("proposal_id"),
+  assignmentId: text("assignment_id"),
   senderId: text("sender_id").notNull(),
   senderName: text("sender_name").notNull(),
   senderRole: text("sender_role").notNull(),

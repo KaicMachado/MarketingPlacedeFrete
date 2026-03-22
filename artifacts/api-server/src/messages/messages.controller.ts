@@ -1,4 +1,14 @@
-import { Controller, Get, Post, Body, Query, UseGuards, Request, BadRequestException, Inject } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Post,
+  Body,
+  Query,
+  UseGuards,
+  Request,
+  BadRequestException,
+  Inject,
+} from '@nestjs/common';
 import { MessagesService } from './messages.service.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 
@@ -7,24 +17,25 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 export class MessagesController {
   constructor(@Inject(MessagesService) private readonly messagesService: MessagesService) {}
 
+  // GET /api/messages?proposalId=X ou ?assignmentId=X
   @Get()
-  getMessages(@Query('proposalId') proposalId: string, @Request() req: any) {
-    if (!proposalId) throw new BadRequestException('proposalId é obrigatório');
-    return this.messagesService.getMessages(proposalId, req.user.id);
-  }
-
-  @Post()
-  sendMessage(
-    @Body('proposalId') proposalId: string,
-    @Body('content') content: string,
+  getMessages(
+    @Query('proposalId') proposalId: string,
+    @Query('assignmentId') assignmentId: string,
     @Request() req: any,
   ) {
-    if (!proposalId || !content?.trim()) throw new BadRequestException('proposalId e content são obrigatórios');
-    return this.messagesService.sendMessage(proposalId, req.user.id, content);
+    if (proposalId) return this.messagesService.getProposalMessages(proposalId, req.user.id);
+    if (assignmentId) return this.messagesService.getAssignmentMessages(assignmentId, req.user.id);
+    throw new BadRequestException('Informe proposalId ou assignmentId');
   }
 
-  @Get('chats')
-  listMyChats(@Request() req: any) {
-    return this.messagesService.listMyChats(req.user.id);
+  // POST /api/messages { proposalId?, assignmentId?, content }
+  @Post()
+  sendMessage(@Body() body: any, @Request() req: any) {
+    const { proposalId, assignmentId, content } = body;
+    if (!content?.trim()) throw new BadRequestException('content é obrigatório');
+    if (proposalId) return this.messagesService.sendProposalMessage(proposalId, req.user.id, content);
+    if (assignmentId) return this.messagesService.sendAssignmentMessage(assignmentId, req.user.id, content);
+    throw new BadRequestException('Informe proposalId ou assignmentId');
   }
 }

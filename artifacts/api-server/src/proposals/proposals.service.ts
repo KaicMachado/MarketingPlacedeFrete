@@ -22,6 +22,12 @@ export class ProposalsService {
       throw new BadRequestException('Campos obrigatórios: cargoId, value');
     }
 
+    // Apenas transportadoras podem submeter propostas para embarcadores
+    const [user] = await db.select().from(usersTable).where(eq(usersTable.id, userId)).limit(1);
+    if (!user || user.role !== 'transportadora') {
+      throw new ForbiddenException('Apenas transportadoras podem enviar propostas a embarcadores. Motoristas recebem atribuições das transportadoras.');
+    }
+
     const [cargo] = await db.select().from(cargosTable).where(eq(cargosTable.id, dto.cargoId)).limit(1);
     if (!cargo) throw new NotFoundException('Carga não encontrada');
     if (cargo.status !== 'open') {
@@ -42,15 +48,13 @@ export class ProposalsService {
       .set({ proposalCount: sql`${cargosTable.proposalCount} + 1` })
       .where(eq(cargosTable.id, dto.cargoId));
 
-    const [proposer] = await db.select().from(usersTable).where(eq(usersTable.id, userId)).limit(1);
-
     return {
       id: proposal.id,
       cargoId: proposal.cargoId,
       userId: proposal.userId,
-      userName: proposer?.name ?? 'Desconhecido',
-      userRole: proposer?.role ?? 'motorista',
-      company: proposer?.company ?? null,
+      userName: user.name,
+      userRole: user.role,
+      company: user.company ?? null,
       value: proposal.value,
       message: proposal.message ?? null,
       status: proposal.status,
@@ -72,7 +76,7 @@ export class ProposalsService {
       cargoId: r.proposal.cargoId,
       userId: r.proposal.userId,
       userName: r.proposer?.name ?? 'Desconhecido',
-      userRole: r.proposer?.role ?? 'motorista',
+      userRole: r.proposer?.role ?? 'transportadora',
       company: r.proposer?.company ?? null,
       value: r.proposal.value,
       message: r.proposal.message ?? null,
@@ -114,7 +118,7 @@ export class ProposalsService {
       cargoId: updated.cargoId,
       userId: updated.userId,
       userName: proposer?.name ?? 'Desconhecido',
-      userRole: proposer?.role ?? 'motorista',
+      userRole: proposer?.role ?? 'transportadora',
       company: proposer?.company ?? null,
       value: updated.value,
       message: updated.message ?? null,

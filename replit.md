@@ -2,7 +2,22 @@
 
 ## Visão Geral
 
-Plataforma completa de marketplace de fretes com autenticação JWT, três tipos de usuários, publicação de cargas, propostas e dashboard.
+Plataforma completa de marketplace de fretes com autenticação JWT, três tipos de usuários, publicação de cargas, propostas, atribuições e chat em tempo real.
+
+## Regras de Comunicação (Critical)
+
+- **Embarcador ↔ Transportadora**: Negociação via propostas + chat de proposta. Embarcador publica cargas, transportadora envia proposta, embarcador aceita.
+- **Transportadora ↔ Motorista**: Após proposta aceita, transportadora atribui motorista via sistema de atribuições. Chat de atribuição é exclusivo entre eles.
+- **Motorista não envia propostas** (recebe atribuições das transportadoras). Backend retorna 403 se motorista tentar criar proposta.
+- **Canal duplo de mensagens**: `messages` table tem `proposalId` (embarcador↔transportadora) ou `assignmentId` (transportadora↔motorista), ambos nullable.
+
+## Fluxo Completo
+
+1. Embarcador cria carga
+2. Transportadora envia proposta + negocia via chat de proposta
+3. Embarcador aceita proposta → carga vira "assigned"
+4. Transportadora atribui motorista (via POST /api/assignments)
+5. Motorista aceita/rejeita atribuição + chat com transportadora via chat de atribuição
 
 ## Stack
 

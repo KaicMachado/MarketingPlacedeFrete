@@ -15,6 +15,7 @@ import MyCargos from "@/pages/my-cargos";
 import CreateCargo from "@/pages/create-cargo";
 import CargoDetail from "@/pages/cargo-detail";
 import MyProposals from "@/pages/my-proposals";
+import MyAssignments from "@/pages/my-assignments";
 import NotFound from "@/pages/not-found";
 
 const queryClient = new QueryClient({
@@ -29,10 +30,10 @@ const queryClient = new QueryClient({
 // Protected Route Wrapper
 function ProtectedRoute({ component: Component }: { component: React.ComponentType<any> }) {
   const { user, isLoading } = useAuth();
-  
+
   if (isLoading) return <div className="h-screen w-full flex items-center justify-center bg-slate-50"><Loader2 className="w-8 h-8 animate-spin text-primary" /></div>;
   if (!user) return <Redirect to="/login" />;
-  
+
   return (
     <AppLayout>
       <Component />
@@ -52,7 +53,7 @@ function Router() {
       </Route>
       <Route path="/login" component={Login} />
       <Route path="/register" component={Register} />
-      
+
       {/* Protected Routes */}
       <Route path="/dashboard"><ProtectedRoute component={Dashboard} /></Route>
       <Route path="/cargos"><ProtectedRoute component={CargosList} /></Route>
@@ -60,7 +61,8 @@ function Router() {
       <Route path="/cargos/new"><ProtectedRoute component={CreateCargo} /></Route>
       <Route path="/cargos/:id"><ProtectedRoute component={CargoDetail} /></Route>
       <Route path="/my-proposals"><ProtectedRoute component={MyProposals} /></Route>
-      
+      <Route path="/my-assignments"><ProtectedRoute component={MyAssignments} /></Route>
+
       <Route><ProtectedRoute component={NotFound} /></Route>
     </Switch>
   );
