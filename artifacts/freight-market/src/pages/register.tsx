@@ -3,13 +3,36 @@ import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { motion, AnimatePresence } from "framer-motion";
-import { Truck, Loader2, Package, MapPin, ArrowRight } from "lucide-react";
+import {
+  Truck, Loader2, Package, MapPin, ArrowRight, Camera, Car,
+  FileText, ShieldCheck, Upload, X, User
+} from "lucide-react";
 import { useRegister } from "@workspace/api-client-react";
 import { useAuth } from "@/contexts/auth-context";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { UserRole } from "@workspace/api-client-react";
-import { cn } from "@/lib/utils";
+import { cn, getAuthOptions } from "@/lib/utils";
+import { useRef, useState } from "react";
+
+const CNH_CATEGORIES = ["A", "B", "AB", "C", "D", "E", "AC", "AD", "AE"];
+
+const VEHICLE_TYPES = [
+  "Moto",
+  "Van / Furgão",
+  "Caminhão 3/4",
+  "Caminhão Toco",
+  "Caminhão Truck",
+  "Carreta Simples",
+  "Carreta Bitrem",
+  "Utilitário",
+];
+
+const STATES = [
+  "AC","AL","AP","AM","BA","CE","DF","ES","GO","MA",
+  "MT","MS","MG","PA","PB","PR","PE","PI","RJ","RN",
+  "RS","RO","RR","SC","SP","SE","TO"
+];
 
 const registerSchema = z.object({
   name: z.string().min(3, "Nome muito curto"),
@@ -18,18 +41,147 @@ const registerSchema = z.object({
   role: z.nativeEnum(UserRole),
   company: z.string().optional(),
   phone: z.string().optional(),
+
+  cnh: z.string().optional(),
+  cnhCategory: z.string().optional(),
+  cnhExpiry: z.string().optional(),
+  antt: z.string().optional(),
+
+  address: z.string().optional(),
+  city: z.string().optional(),
+  state: z.string().optional(),
+  zipCode: z.string().optional(),
+
+  vehicleType: z.string().optional(),
+  vehicleBrand: z.string().optional(),
+  vehicleModel: z.string().optional(),
+  vehicleYear: z.string().optional(),
+  vehiclePlate: z.string().optional(),
+
+  profilePhotoUrl: z.string().optional(),
+  vehiclePhotoUrl: z.string().optional(),
 });
 
 type RegisterForm = z.infer<typeof registerSchema>;
+
+function PhotoUpload({
+  label,
+  hint,
+  icon: Icon,
+  value,
+  onChange,
+}: {
+  label: string;
+  hint: string;
+  icon: React.ElementType;
+  value?: string;
+  onChange: (url: string) => void;
+}) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [uploading, setUploading] = useState(false);
+  const { toast } = useToast();
+
+  const handleFile = async (file: File) => {
+    setUploading(true);
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      const res = await fetch("/api/upload/image", {
+        method: "POST",
+        headers: getAuthOptions().headers,
+        body: formData,
+      });
+      if (!res.ok) throw new Error("Falha no upload");
+      const json = await res.json();
+      onChange(json.url);
+    } catch {
+      toast({ title: "Erro no upload", description: "Tente novamente.", variant: "destructive" });
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  return (
+    <div>
+      <label className="block text-sm font-semibold text-foreground mb-2">{label}</label>
+      <div
+        onClick={() => !uploading && inputRef.current?.click()}
+        className={cn(
+          "relative w-full h-36 rounded-2xl border-2 border-dashed flex flex-col items-center justify-center cursor-pointer transition-all",
+          value
+            ? "border-primary/40 bg-primary/5"
+            : "border-border hover:border-primary/40 hover:bg-slate-50"
+        )}
+      >
+        {uploading ? (
+          <Loader2 className="w-8 h-8 animate-spin text-primary" />
+        ) : value ? (
+          <>
+            <img src={value} alt={label} className="w-full h-full object-cover rounded-2xl absolute inset-0" />
+            <div className="absolute inset-0 bg-black/40 rounded-2xl flex flex-col items-center justify-center opacity-0 hover:opacity-100 transition-opacity">
+              <Upload className="w-6 h-6 text-white mb-1" />
+              <span className="text-white text-xs font-bold">Trocar foto</span>
+            </div>
+            <button
+              type="button"
+              onClick={e => { e.stopPropagation(); onChange(""); }}
+              className="absolute top-2 right-2 w-7 h-7 bg-white rounded-full flex items-center justify-center shadow-md z-10 hover:bg-red-50"
+            >
+              <X className="w-4 h-4 text-slate-600" />
+            </button>
+          </>
+        ) : (
+          <>
+            <div className="w-12 h-12 rounded-xl bg-slate-100 flex items-center justify-center mb-3">
+              <Icon className="w-6 h-6 text-slate-400" />
+            </div>
+            <span className="text-sm font-semibold text-slate-600">Clique para enviar</span>
+            <span className="text-xs text-slate-400 mt-1">{hint}</span>
+          </>
+        )}
+      </div>
+      <input
+        ref={inputRef}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={e => e.target.files?.[0] && handleFile(e.target.files[0])}
+      />
+    </div>
+  );
+}
+
+function FieldInput({ label, error, required, children }: {
+  label: string; error?: string; required?: boolean; children: React.ReactNode;
+}) {
+  return (
+    <div>
+      <label className="block text-sm font-semibold text-foreground mb-2">
+        {label}{required && <span className="text-destructive ml-1">*</span>}
+      </label>
+      {children}
+      {error && <p className="text-destructive text-sm mt-1.5 font-medium">{error}</p>}
+    </div>
+  );
+}
+
+const inputCls = "w-full px-4 py-3.5 rounded-xl bg-slate-50 border border-input text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary transition-all text-sm";
+const selectCls = inputCls + " cursor-pointer";
 
 export default function Register() {
   const [, setLocation] = useLocation();
   const { login: authenticate } = useAuth();
   const { toast } = useToast();
-  
+
   const form = useForm<RegisterForm>({
     resolver: zodResolver(registerSchema),
-    defaultValues: { name: "", email: "", password: "", role: UserRole.embarcador, company: "", phone: "" }
+    defaultValues: {
+      name: "", email: "", password: "", role: UserRole.embarcador,
+      company: "", phone: "", cnh: "", cnhCategory: "", cnhExpiry: "",
+      antt: "", address: "", city: "", state: "", zipCode: "",
+      vehicleType: "", vehicleBrand: "", vehicleModel: "", vehicleYear: "",
+      vehiclePlate: "", profilePhotoUrl: "", vehiclePhotoUrl: "",
+    }
   });
 
   const { mutate: register, isPending } = useRegister({
@@ -40,10 +192,10 @@ export default function Register() {
         setLocation("/dashboard");
       },
       onError: (error: any) => {
-        toast({ 
-          title: "Erro ao criar conta", 
-          description: error.message || "Tente novamente.", 
-          variant: "destructive" 
+        toast({
+          title: "Erro ao criar conta",
+          description: error.message || "Tente novamente.",
+          variant: "destructive"
         });
       }
     }
@@ -54,6 +206,7 @@ export default function Register() {
   };
 
   const selectedRole = form.watch("role");
+  const isMotorista = selectedRole === UserRole.motorista;
 
   const roles = [
     { id: UserRole.embarcador, label: "Embarcador", icon: Package, desc: "Tenho cargas para enviar" },
@@ -63,12 +216,11 @@ export default function Register() {
 
   return (
     <div className="min-h-screen w-full flex bg-background">
-      {/* Left side - Visual */}
-      <div className="hidden lg:flex w-1/3 relative overflow-hidden bg-sidebar items-center justify-center flex-col">
+      {/* Left panel */}
+      <div className="hidden lg:flex w-[340px] shrink-0 relative overflow-hidden bg-sidebar items-center justify-center flex-col">
         <div className="absolute inset-0 bg-gradient-to-br from-sidebar via-sidebar to-primary/20" />
-        
-        <div className="relative z-10 w-full max-w-sm px-12 text-sidebar-foreground">
-          <motion.div 
+        <div className="relative z-10 w-full px-10 text-sidebar-foreground">
+          <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.7, ease: "easeOut" }}
@@ -78,24 +230,19 @@ export default function Register() {
                 <Truck className="w-8 h-8 text-primary-foreground" />
               </div>
             </Link>
-            <h1 className="font-display text-4xl font-bold leading-tight mb-4">
+            <h1 className="font-display text-3xl font-bold leading-tight mb-4">
               Junte-se à revolução logística.
             </h1>
-            <p className="text-lg text-sidebar-foreground/70 font-medium mb-12">
+            <p className="text-base text-sidebar-foreground/70 font-medium mb-10">
               Acesso a milhares de cargas e os melhores transportadores do mercado.
             </p>
-
-            <div className="space-y-6">
-              {[
-                "Mais de 10.000 cargas diárias",
-                "Pagamento garantido",
-                "Suporte 24/7"
-              ].map((text, i) => (
-                <div key={i} className="flex items-center gap-4">
-                  <div className="w-8 h-8 rounded-full bg-primary/20 flex items-center justify-center">
-                    <div className="w-2.5 h-2.5 rounded-full bg-primary-foreground" />
+            <div className="space-y-5">
+              {["Mais de 10.000 cargas diárias", "Pagamento garantido", "Suporte 24/7"].map((t, i) => (
+                <div key={i} className="flex items-center gap-3">
+                  <div className="w-7 h-7 rounded-full bg-primary/20 flex items-center justify-center shrink-0">
+                    <div className="w-2 h-2 rounded-full bg-primary-foreground" />
                   </div>
-                  <span className="font-medium">{text}</span>
+                  <span className="font-medium text-sm">{t}</span>
                 </div>
               ))}
             </div>
@@ -103,122 +250,236 @@ export default function Register() {
         </div>
       </div>
 
-      {/* Right side - Form */}
-      <div className="w-full lg:w-2/3 flex items-center justify-center p-6 md:p-12 bg-background overflow-y-auto">
-        <motion.div 
+      {/* Right panel - scrollable form */}
+      <div className="flex-1 flex items-start justify-center p-6 md:p-10 bg-background overflow-y-auto">
+        <motion.div
           initial={{ opacity: 0, x: 20 }}
           animate={{ opacity: 1, x: 0 }}
           transition={{ duration: 0.5, delay: 0.1 }}
-          className="w-full max-w-2xl"
+          className="w-full max-w-2xl py-6"
         >
           <div className="text-center lg:text-left mb-8">
-            <div className="lg:hidden w-16 h-16 bg-primary rounded-2xl flex items-center justify-center mx-auto mb-6 shadow-xl shadow-primary/30">
-              <Truck className="w-8 h-8 text-white" />
+            <div className="lg:hidden w-14 h-14 bg-primary rounded-2xl flex items-center justify-center mx-auto mb-5 shadow-xl shadow-primary/30">
+              <Truck className="w-7 h-7 text-white" />
             </div>
-            <h2 className="font-display text-4xl font-bold text-foreground tracking-tight">Criar Conta</h2>
-            <p className="text-muted-foreground mt-3 text-lg">Preencha seus dados para começar</p>
+            <h2 className="font-display text-3xl font-bold text-foreground tracking-tight">Criar Conta</h2>
+            <p className="text-muted-foreground mt-2">Preencha seus dados para começar</p>
           </div>
 
-          <div className="bg-card p-8 sm:p-10 rounded-3xl shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-border">
-            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-8">
-              
-              {/* Role Selection */}
-              <div>
-                <label className="block text-base font-semibold text-foreground mb-4">Qual é o seu perfil?</label>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                  {roles.map((role) => {
-                    const isSelected = selectedRole === role.id;
-                    const Icon = role.icon;
-                    return (
-                      <label 
-                        key={role.id}
-                        className={cn(
-                          "cursor-pointer flex flex-col items-start p-4 rounded-2xl border-2 transition-all duration-200 relative overflow-hidden group",
-                          isSelected 
-                            ? "border-primary bg-primary/5 shadow-md shadow-primary/10" 
-                            : "border-border bg-card hover:border-primary/30 hover:bg-slate-50"
-                        )}
-                      >
-                        <input 
-                          type="radio" 
-                          value={role.id} 
-                          {...form.register("role")}
-                          className="sr-only"
+          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
+
+            {/* ── Perfil ── */}
+            <div className="bg-card p-6 rounded-3xl border border-border shadow-sm">
+              <h3 className="font-display font-bold text-lg text-foreground mb-4">Qual é o seu perfil?</h3>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                {roles.map((role) => {
+                  const isSelected = selectedRole === role.id;
+                  const Icon = role.icon;
+                  return (
+                    <label
+                      key={role.id}
+                      className={cn(
+                        "cursor-pointer flex flex-col items-start p-4 rounded-2xl border-2 transition-all duration-200 relative overflow-hidden group",
+                        isSelected
+                          ? "border-primary bg-primary/5 shadow-md shadow-primary/10"
+                          : "border-border bg-card hover:border-primary/30 hover:bg-slate-50"
+                      )}
+                    >
+                      <input type="radio" value={role.id} {...form.register("role")} className="sr-only" />
+                      <div className={cn(
+                        "w-9 h-9 rounded-xl flex items-center justify-center mb-2.5 transition-colors",
+                        isSelected ? "bg-primary text-white" : "bg-slate-100 text-slate-500 group-hover:text-primary group-hover:bg-primary/10"
+                      )}>
+                        <Icon className="w-4 h-4" />
+                      </div>
+                      <span className={cn("font-bold text-sm", isSelected ? "text-primary" : "text-foreground")}>{role.label}</span>
+                      <span className="text-xs text-muted-foreground mt-0.5">{role.desc}</span>
+                      {isSelected && (
+                        <motion.div layoutId="role-border" className="absolute inset-0 border-2 border-primary rounded-2xl pointer-events-none" />
+                      )}
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* ── Dados Pessoais ── */}
+            <div className="bg-card p-6 rounded-3xl border border-border shadow-sm">
+              <h3 className="font-display font-bold text-lg text-foreground mb-4 flex items-center gap-2">
+                <User className="w-5 h-5 text-primary" /> Dados Pessoais
+              </h3>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div className="sm:col-span-2">
+                  <FieldInput label="Nome Completo" required error={form.formState.errors.name?.message}>
+                    <input type="text" {...form.register("name")} className={inputCls} placeholder="Seu nome completo" />
+                  </FieldInput>
+                </div>
+                <div className="sm:col-span-2">
+                  <FieldInput label="E-mail" required error={form.formState.errors.email?.message}>
+                    <input type="email" {...form.register("email")} className={inputCls} placeholder="seu@email.com.br" />
+                  </FieldInput>
+                </div>
+                <div className="sm:col-span-2">
+                  <FieldInput label="Senha" required error={form.formState.errors.password?.message}>
+                    <input type="password" {...form.register("password")} className={inputCls} placeholder="Mínimo 6 caracteres" />
+                  </FieldInput>
+                </div>
+                <FieldInput label="Telefone / WhatsApp">
+                  <input type="tel" {...form.register("phone")} className={inputCls} placeholder="(11) 99999-9999" />
+                </FieldInput>
+                {!isMotorista && (
+                  <FieldInput label="Empresa (Opcional)">
+                    <input type="text" {...form.register("company")} className={inputCls} placeholder="Nome da empresa" />
+                  </FieldInput>
+                )}
+              </div>
+            </div>
+
+            {/* ── Seções exclusivas de Motorista ── */}
+            <AnimatePresence>
+              {isMotorista && (
+                <motion.div
+                  key="motorista-fields"
+                  initial={{ opacity: 0, y: 16 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: 16 }}
+                  transition={{ duration: 0.35, ease: "easeOut" }}
+                  className="space-y-6"
+                >
+
+                  {/* Fotos */}
+                  <div className="bg-card p-6 rounded-3xl border border-border shadow-sm">
+                    <h3 className="font-display font-bold text-lg text-foreground mb-1 flex items-center gap-2">
+                      <Camera className="w-5 h-5 text-primary" /> Fotos
+                    </h3>
+                    <p className="text-sm text-muted-foreground mb-5">Adicione sua foto de perfil e a foto do veículo para aumentar a credibilidade.</p>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <PhotoUpload
+                        label="Foto de Perfil"
+                        hint="JPG ou PNG, até 5MB"
+                        icon={User}
+                        value={form.watch("profilePhotoUrl")}
+                        onChange={(url) => form.setValue("profilePhotoUrl", url)}
+                      />
+                      <PhotoUpload
+                        label="Foto do Veículo"
+                        hint="Frente ou lateral do veículo"
+                        icon={Car}
+                        value={form.watch("vehiclePhotoUrl")}
+                        onChange={(url) => form.setValue("vehiclePhotoUrl", url)}
+                      />
+                    </div>
+                  </div>
+
+                  {/* Documentos */}
+                  <div className="bg-card p-6 rounded-3xl border border-border shadow-sm">
+                    <h3 className="font-display font-bold text-lg text-foreground mb-1 flex items-center gap-2">
+                      <FileText className="w-5 h-5 text-primary" /> Documentos do Motorista
+                    </h3>
+                    <p className="text-sm text-muted-foreground mb-5">Informações necessárias para habilitação na plataforma.</p>
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                      <FieldInput label="Número da CNH" required>
+                        <input type="text" {...form.register("cnh")} className={inputCls} placeholder="00000000000" maxLength={11} />
+                      </FieldInput>
+                      <FieldInput label="Categoria da CNH" required>
+                        <select {...form.register("cnhCategory")} className={selectCls}>
+                          <option value="">Selecione a categoria</option>
+                          {CNH_CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
+                        </select>
+                      </FieldInput>
+                      <FieldInput label="Validade da CNH" required>
+                        <input type="date" {...form.register("cnhExpiry")} className={inputCls} />
+                      </FieldInput>
+                      <FieldInput label="Registro ANTT (RNTRC)">
+                        <input type="text" {...form.register("antt")} className={inputCls} placeholder="Ex: 12345678" />
+                      </FieldInput>
+                    </div>
+                  </div>
+
+                  {/* Endereço */}
+                  <div className="bg-card p-6 rounded-3xl border border-border shadow-sm">
+                    <h3 className="font-display font-bold text-lg text-foreground mb-1 flex items-center gap-2">
+                      <MapPin className="w-5 h-5 text-primary" /> Endereço
+                    </h3>
+                    <p className="text-sm text-muted-foreground mb-5">Seu endereço principal de operação.</p>
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                      <FieldInput label="CEP">
+                        <input type="text" {...form.register("zipCode")} className={inputCls} placeholder="00000-000" maxLength={9} />
+                      </FieldInput>
+                      <div className="sm:col-span-2">
+                        <FieldInput label="Endereço">
+                          <input type="text" {...form.register("address")} className={inputCls} placeholder="Rua, número, bairro" />
+                        </FieldInput>
+                      </div>
+                      <FieldInput label="Cidade">
+                        <input type="text" {...form.register("city")} className={inputCls} placeholder="Sua cidade" />
+                      </FieldInput>
+                      <FieldInput label="Estado">
+                        <select {...form.register("state")} className={selectCls}>
+                          <option value="">Selecione o estado</option>
+                          {STATES.map(s => <option key={s} value={s}>{s}</option>)}
+                        </select>
+                      </FieldInput>
+                    </div>
+                  </div>
+
+                  {/* Veículo */}
+                  <div className="bg-card p-6 rounded-3xl border border-border shadow-sm">
+                    <h3 className="font-display font-bold text-lg text-foreground mb-1 flex items-center gap-2">
+                      <ShieldCheck className="w-5 h-5 text-primary" /> Dados do Veículo
+                    </h3>
+                    <p className="text-sm text-muted-foreground mb-5">Informações do veículo utilizado para transporte.</p>
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                      <div className="sm:col-span-2">
+                        <FieldInput label="Tipo de Veículo" required>
+                          <select {...form.register("vehicleType")} className={selectCls}>
+                            <option value="">Selecione o tipo</option>
+                            {VEHICLE_TYPES.map(v => <option key={v} value={v}>{v}</option>)}
+                          </select>
+                        </FieldInput>
+                      </div>
+                      <FieldInput label="Marca">
+                        <input type="text" {...form.register("vehicleBrand")} className={inputCls} placeholder="Ex: Volvo, Scania, Mercedes" />
+                      </FieldInput>
+                      <FieldInput label="Modelo">
+                        <input type="text" {...form.register("vehicleModel")} className={inputCls} placeholder="Ex: FH 460, R 450" />
+                      </FieldInput>
+                      <FieldInput label="Ano de Fabricação">
+                        <input
+                          type="number"
+                          {...form.register("vehicleYear")}
+                          className={inputCls}
+                          placeholder="Ex: 2020"
+                          min={1990}
+                          max={new Date().getFullYear() + 1}
                         />
-                        <div className={cn(
-                          "w-10 h-10 rounded-xl flex items-center justify-center mb-3 transition-colors",
-                          isSelected ? "bg-primary text-white" : "bg-slate-100 text-slate-500 group-hover:text-primary group-hover:bg-primary/10"
-                        )}>
-                          <Icon className="w-5 h-5" />
-                        </div>
-                        <span className={cn("font-bold text-sm", isSelected ? "text-primary" : "text-foreground")}>{role.label}</span>
-                        <span className="text-xs text-muted-foreground mt-1">{role.desc}</span>
-                        
-                        {isSelected && (
-                          <motion.div layoutId="role-border" className="absolute inset-0 border-2 border-primary rounded-2xl pointer-events-none" />
-                        )}
-                      </label>
-                    )
-                  })}
-                </div>
-              </div>
+                      </FieldInput>
+                      <FieldInput label="Placa" required>
+                        <input
+                          type="text"
+                          {...form.register("vehiclePlate")}
+                          className={inputCls + " uppercase"}
+                          placeholder="ABC-1234 ou ABC1D23"
+                          maxLength={8}
+                          onChange={e => form.setValue("vehiclePlate", e.target.value.toUpperCase())}
+                        />
+                      </FieldInput>
+                    </div>
+                  </div>
 
-              <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
-                <div className="sm:col-span-2">
-                  <label className="block text-sm font-semibold text-foreground mb-2">Nome Completo</label>
-                  <input
-                    type="text"
-                    {...form.register("name")}
-                    className="w-full px-5 py-4 rounded-xl bg-slate-50 border border-input text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary transition-all"
-                  />
-                  {form.formState.errors.name && <p className="text-destructive text-sm mt-2 font-medium">{form.formState.errors.name.message}</p>}
-                </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
 
-                <div className="sm:col-span-2">
-                  <label className="block text-sm font-semibold text-foreground mb-2">E-mail</label>
-                  <input
-                    type="email"
-                    {...form.register("email")}
-                    className="w-full px-5 py-4 rounded-xl bg-slate-50 border border-input text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary transition-all"
-                  />
-                  {form.formState.errors.email && <p className="text-destructive text-sm mt-2 font-medium">{form.formState.errors.email.message}</p>}
-                </div>
+            <Button type="submit" className="w-full h-14 text-lg rounded-xl shadow-lg shadow-primary/30" disabled={isPending}>
+              {isPending
+                ? <Loader2 className="w-6 h-6 animate-spin" />
+                : <><span>Criar Minha Conta</span> <ArrowRight className="w-5 h-5 ml-2" /></>
+              }
+            </Button>
+          </form>
 
-                <div className="sm:col-span-2">
-                  <label className="block text-sm font-semibold text-foreground mb-2">Senha</label>
-                  <input
-                    type="password"
-                    {...form.register("password")}
-                    className="w-full px-5 py-4 rounded-xl bg-slate-50 border border-input text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary transition-all"
-                  />
-                  {form.formState.errors.password && <p className="text-destructive text-sm mt-2 font-medium">{form.formState.errors.password.message}</p>}
-                </div>
-
-                <div>
-                  <label className="block text-sm font-semibold text-foreground mb-2">Empresa (Opcional)</label>
-                  <input
-                    type="text"
-                    {...form.register("company")}
-                    className="w-full px-5 py-4 rounded-xl bg-slate-50 border border-input text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary transition-all"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-sm font-semibold text-foreground mb-2">Telefone</label>
-                  <input
-                    type="text"
-                    {...form.register("phone")}
-                    className="w-full px-5 py-4 rounded-xl bg-slate-50 border border-input text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary transition-all"
-                  />
-                </div>
-              </div>
-
-              <Button type="submit" className="w-full h-14 text-lg rounded-xl shadow-lg shadow-primary/30 mt-6" disabled={isPending}>
-                {isPending ? <Loader2 className="w-6 h-6 animate-spin" /> : <>Criar Minha Conta <ArrowRight className="w-5 h-5 ml-2" /></>}
-              </Button>
-            </form>
-          </div>
-          <div className="mt-8 text-center">
+          <div className="mt-6 text-center">
             <p className="text-muted-foreground font-medium">
               Já tem uma conta?{" "}
               <Link href="/login">

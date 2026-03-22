@@ -12,6 +12,30 @@ export const usersTable = pgTable("users", {
   role: userRoleEnum("role").notNull(),
   company: text("company"),
   phone: text("phone"),
+
+  // Motorista - Documentos
+  cnh: text("cnh"),
+  cnhCategory: text("cnh_category"),
+  cnhExpiry: text("cnh_expiry"),
+  antt: text("antt"),
+
+  // Motorista - Endereço
+  address: text("address"),
+  city: text("city"),
+  state: text("state"),
+  zipCode: text("zip_code"),
+
+  // Motorista - Veículo
+  vehicleType: text("vehicle_type"),
+  vehicleBrand: text("vehicle_brand"),
+  vehicleModel: text("vehicle_model"),
+  vehicleYear: text("vehicle_year"),
+  vehiclePlate: text("vehicle_plate"),
+
+  // Motorista - Fotos
+  profilePhotoUrl: text("profile_photo_url"),
+  vehiclePhotoUrl: text("vehicle_photo_url"),
+
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 

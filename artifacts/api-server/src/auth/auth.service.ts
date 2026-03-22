@@ -18,11 +18,61 @@ interface RegisterDto {
   password: string;
   role: string;
   company?: string;
+  phone?: string;
+
+  // Motorista - Documentos
+  cnh?: string;
+  cnhCategory?: string;
+  cnhExpiry?: string;
+  antt?: string;
+
+  // Motorista - Endereço
+  address?: string;
+  city?: string;
+  state?: string;
+  zipCode?: string;
+
+  // Motorista - Veículo
+  vehicleType?: string;
+  vehicleBrand?: string;
+  vehicleModel?: string;
+  vehicleYear?: string;
+  vehiclePlate?: string;
+
+  // Motorista - Fotos
+  profilePhotoUrl?: string;
+  vehiclePhotoUrl?: string;
 }
 
 interface LoginDto {
   email: string;
   password: string;
+}
+
+function buildUserResponse(user: typeof usersTable.$inferSelect) {
+  return {
+    id: user.id,
+    name: user.name,
+    email: user.email,
+    role: user.role,
+    company: user.company ?? null,
+    phone: user.phone ?? null,
+    cnh: user.cnh ?? null,
+    cnhCategory: user.cnhCategory ?? null,
+    cnhExpiry: user.cnhExpiry ?? null,
+    antt: user.antt ?? null,
+    address: user.address ?? null,
+    city: user.city ?? null,
+    state: user.state ?? null,
+    zipCode: user.zipCode ?? null,
+    vehicleType: user.vehicleType ?? null,
+    vehicleBrand: user.vehicleBrand ?? null,
+    vehicleModel: user.vehicleModel ?? null,
+    vehicleYear: user.vehicleYear ?? null,
+    vehiclePlate: user.vehiclePlate ?? null,
+    profilePhotoUrl: user.profilePhotoUrl ?? null,
+    vehiclePhotoUrl: user.vehiclePhotoUrl ?? null,
+  };
 }
 
 @Injectable()
@@ -52,6 +102,22 @@ export class AuthService {
       passwordHash,
       role: dto.role as any,
       company: dto.company ?? null,
+      phone: dto.phone ?? null,
+      cnh: dto.cnh ?? null,
+      cnhCategory: dto.cnhCategory ?? null,
+      cnhExpiry: dto.cnhExpiry ?? null,
+      antt: dto.antt ?? null,
+      address: dto.address ?? null,
+      city: dto.city ?? null,
+      state: dto.state ?? null,
+      zipCode: dto.zipCode ?? null,
+      vehicleType: dto.vehicleType ?? null,
+      vehicleBrand: dto.vehicleBrand ?? null,
+      vehicleModel: dto.vehicleModel ?? null,
+      vehicleYear: dto.vehicleYear ?? null,
+      vehiclePlate: dto.vehiclePlate ?? null,
+      profilePhotoUrl: dto.profilePhotoUrl ?? null,
+      vehiclePhotoUrl: dto.vehiclePhotoUrl ?? null,
     }).returning();
 
     const token = this.jwtService.sign({
@@ -61,16 +127,7 @@ export class AuthService {
       name: user.name,
     });
 
-    return {
-      token,
-      user: {
-        id: user.id,
-        name: user.name,
-        email: user.email,
-        role: user.role,
-        company: user.company ?? null,
-      },
-    };
+    return { token, user: buildUserResponse(user) };
   }
 
   async login(dto: LoginDto) {
@@ -95,27 +152,12 @@ export class AuthService {
       name: user.name,
     });
 
-    return {
-      token,
-      user: {
-        id: user.id,
-        name: user.name,
-        email: user.email,
-        role: user.role,
-        company: user.company ?? null,
-      },
-    };
+    return { token, user: buildUserResponse(user) };
   }
 
   async getMe(userId: string) {
     const [user] = await db.select().from(usersTable).where(eq(usersTable.id, userId)).limit(1);
     if (!user) throw new UnauthorizedException('Usuário não encontrado');
-    return {
-      id: user.id,
-      name: user.name,
-      email: user.email,
-      role: user.role,
-      company: user.company ?? null,
-    };
+    return buildUserResponse(user);
   }
 }

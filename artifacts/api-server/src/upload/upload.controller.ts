@@ -1,39 +1,37 @@
 import {
   Controller,
   Post,
-  UseGuards,
   UseInterceptors,
   UploadedFile,
   BadRequestException,
-  Inject,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { diskStorage } from 'multer';
 import { extname, join } from 'path';
-import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 
-const storage = diskStorage({
+const imageStorage = diskStorage({
   destination: join(process.cwd(), 'uploads'),
   filename: (_req, file, cb) => {
     const unique = `${Date.now()}-${Math.round(Math.random() * 1e9)}`;
-    cb(null, `cargo-${unique}${extname(file.originalname)}`);
+    cb(null, `img-${unique}${extname(file.originalname)}`);
   },
 });
+
+const fileFilter = (_req: any, file: Express.Multer.File, cb: any) => {
+  if (!file.mimetype.startsWith('image/')) {
+    cb(new BadRequestException('Apenas imagens são permitidas'), false);
+  } else {
+    cb(null, true);
+  }
+};
 
 @Controller('upload')
 export class UploadController {
   @Post('image')
-  @UseGuards(JwtAuthGuard)
   @UseInterceptors(FileInterceptor('file', {
-    storage,
+    storage: imageStorage,
     limits: { fileSize: 5 * 1024 * 1024 },
-    fileFilter: (_req, file, cb) => {
-      if (!file.mimetype.startsWith('image/')) {
-        cb(new BadRequestException('Apenas imagens são permitidas'), false);
-      } else {
-        cb(null, true);
-      }
-    },
+    fileFilter,
   }))
   uploadImage(@UploadedFile() file: Express.Multer.File) {
     if (!file) throw new BadRequestException('Nenhum arquivo enviado');
