@@ -7,7 +7,10 @@ import {
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcryptjs';
-import { supabase } from '../config/supabase.js';
+import { db } from '@workspace/db';
+import { usersTable } from '@workspace/db/schema';
+import { eq } from 'drizzle-orm';
+import { randomUUID } from 'crypto';
 
 interface RegisterDto {
   name: string;
@@ -47,47 +50,40 @@ export class AuthService {
       throw new BadRequestException('Campos obrigatórios: name, email, password, role');
     }
 
-    const { data: existing } = await supabase
-      .from('users')
-      .select('id')
-      .eq('email', dto.email.toLowerCase().trim())
-      .maybeSingle();
+    const existing = await db.select({ id: usersTable.id }).from(usersTable)
+      .where(eq(usersTable.email, dto.email.toLowerCase().trim()))
+      .limit(1);
 
-    if (existing) throw new ConflictException('Este e-mail já está cadastrado');
+    if (existing.length > 0) throw new ConflictException('Este e-mail já está cadastrado');
 
     const hash = await bcrypt.hash(dto.password, 10);
 
-    const { data: user, error } = await supabase
-      .from('users')
-      .insert([{
-        name: dto.name.trim(),
-        email: dto.email.toLowerCase().trim(),
-        password: hash,
-        role: dto.role,
-        ddd: dto.ddd ?? null,
-        phone: dto.phone ?? null,
-        company: dto.company ?? null,
-        cnpj: dto.cnpj ?? null,
-        segment: dto.segment ?? null,
-        responsible_name: dto.responsibleName ?? null,
-        address: dto.address ?? null,
-        city: dto.city ?? null,
-        state: dto.state ?? null,
-        zip_code: dto.zipCode ?? null,
-        cnh: dto.cnh ?? null,
-        cnh_category: dto.cnhCategory ?? null,
-        cnh_expiry: dto.cnhExpiry ?? null,
-        antt: dto.antt ?? null,
-        vehicle_type: dto.vehicleType ?? (dto.vehicleTypes ? dto.vehicleTypes[0] : null),
-        vehicle_brand: dto.vehicleBrand ?? null,
-        vehicle_model: dto.vehicleModel ?? null,
-        vehicle_year: dto.vehicleYear ?? null,
-        vehicle_plate: dto.vehiclePlate ?? null,
-      }])
-      .select()
-      .single();
-
-    if (error || !user) throw new BadRequestException(error?.message ?? 'Erro ao criar conta');
+    const [user] = await db.insert(usersTable).values({
+      id: randomUUID(),
+      name: dto.name.trim(),
+      email: dto.email.toLowerCase().trim(),
+      passwordHash: hash,
+      role: dto.role,
+      ddd: dto.ddd ?? null,
+      phone: dto.phone ?? null,
+      company: dto.company ?? null,
+      cnpj: dto.cnpj ?? null,
+      segment: dto.segment ?? null,
+      responsibleName: dto.responsibleName ?? null,
+      address: dto.address ?? null,
+      city: dto.city ?? null,
+      state: dto.state ?? null,
+      zipCode: dto.zipCode ?? null,
+      cnh: dto.cnh ?? null,
+      cnhCategory: dto.cnhCategory ?? null,
+      cnhExpiry: dto.cnhExpiry ?? null,
+      antt: dto.antt ?? null,
+      vehicleType: dto.vehicleType ?? (dto.vehicleTypes ? dto.vehicleTypes[0] : null),
+      vehicleBrand: dto.vehicleBrand ?? null,
+      vehicleModel: dto.vehicleModel ?? null,
+      vehicleYear: dto.vehicleYear ?? null,
+      vehiclePlate: dto.vehiclePlate ?? null,
+    }).returning();
 
     const payload = { id: user.id, email: user.email, role: user.role, name: user.name };
     const token = this.jwtService.sign(payload);
@@ -98,15 +94,13 @@ export class AuthService {
   async login(email: string, password: string) {
     if (!email || !password) throw new BadRequestException('E-mail e senha são obrigatórios');
 
-    const { data: user } = await supabase
-      .from('users')
-      .select('*')
-      .eq('email', email.toLowerCase().trim())
-      .single();
+    const [user] = await db.select().from(usersTable)
+      .where(eq(usersTable.email, email.toLowerCase().trim()))
+      .limit(1);
 
     if (!user) throw new UnauthorizedException('Credenciais inválidas');
 
-    const valid = await bcrypt.compare(password, user.password);
+    const valid = await bcrypt.compare(password, user.passwordHash);
     if (!valid) throw new UnauthorizedException('Credenciais inválidas');
 
     const payload = { id: user.id, email: user.email, role: user.role, name: user.name };
@@ -116,45 +110,42 @@ export class AuthService {
   }
 
   async getMe(userId: string) {
-    const { data: user } = await supabase
-      .from('users')
-      .select('*')
-      .eq('id', userId)
-      .single();
+    const [user] = await db.select().from(usersTable)
+      .where(eq(usersTable.id, userId))
+      .limit(1);
 
     if (!user) throw new UnauthorizedException('Usuário não encontrado');
     return this.sanitize(user);
   }
 
   private sanitize(u: any) {
-    const { password, ...rest } = u;
     return {
-      id: rest.id,
-      name: rest.name,
-      email: rest.email,
-      role: rest.role,
-      ddd: rest.ddd,
-      phone: rest.phone,
-      company: rest.company,
-      cnpj: rest.cnpj,
-      logoUrl: rest.logo_url,
-      segment: rest.segment,
-      responsibleName: rest.responsible_name,
-      address: rest.address,
-      city: rest.city,
-      state: rest.state,
-      zipCode: rest.zip_code,
-      cnh: rest.cnh,
-      cnhCategory: rest.cnh_category,
-      cnhExpiry: rest.cnh_expiry,
-      antt: rest.antt,
-      vehicleType: rest.vehicle_type,
-      vehicleBrand: rest.vehicle_brand,
-      vehicleModel: rest.vehicle_model,
-      vehicleYear: rest.vehicle_year,
-      vehiclePlate: rest.vehicle_plate,
-      profilePhotoUrl: rest.profile_photo_url,
-      vehiclePhotoUrl: rest.vehicle_photo_url,
+      id: u.id,
+      name: u.name,
+      email: u.email,
+      role: u.role,
+      ddd: u.ddd,
+      phone: u.phone,
+      company: u.company,
+      cnpj: u.cnpj,
+      logoUrl: u.logoUrl,
+      segment: u.segment,
+      responsibleName: u.responsibleName,
+      address: u.address,
+      city: u.city,
+      state: u.state,
+      zipCode: u.zipCode,
+      cnh: u.cnh,
+      cnhCategory: u.cnhCategory,
+      cnhExpiry: u.cnhExpiry,
+      antt: u.antt,
+      vehicleType: u.vehicleType,
+      vehicleBrand: u.vehicleBrand,
+      vehicleModel: u.vehicleModel,
+      vehicleYear: u.vehicleYear,
+      vehiclePlate: u.vehiclePlate,
+      profilePhotoUrl: u.profilePhotoUrl,
+      vehiclePhotoUrl: u.vehiclePhotoUrl,
     };
   }
 }

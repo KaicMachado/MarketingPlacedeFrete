@@ -1,77 +1,60 @@
 import { Injectable } from '@nestjs/common';
-import { supabase } from '../config/supabase.js';
+import { db } from '@workspace/db';
+import { cargosTable, proposalsTable, assignmentsTable, usersTable } from '@workspace/db/schema';
+import { eq, inArray, count } from 'drizzle-orm';
 
 @Injectable()
 export class DashboardService {
-  async getStats(userId: string) {
-    const { data: user } = await supabase
-      .from('users')
-      .select('role')
-      .eq('id', userId)
-      .single();
+  async getStats(userId: string, _role?: string) {
+    const [user] = await db.select({ role: usersTable.role })
+      .from(usersTable).where(eq(usersTable.id, userId)).limit(1);
 
     if (!user) return { totalCargos: 0, totalProposals: 0, acceptedProposals: 0 };
 
     if (user.role === 'embarcador') {
-      const { data: cargos } = await supabase
-        .from('cargos')
-        .select('id')
-        .eq('shipper_id', userId);
+      const myCargos = await db.select({ id: cargosTable.id })
+        .from(cargosTable).where(eq(cargosTable.shipperId, userId));
 
-      const cargoIds = (cargos ?? []).map((c: any) => c.id);
+      const cargoIds = myCargos.map(c => c.id);
       const totalCargos = cargoIds.length;
 
-      let totalProposals = 0;
-      let acceptedProposals = 0;
+      if (cargoIds.length === 0) return { totalCargos, totalProposals: 0, acceptedProposals: 0 };
 
-      if (cargoIds.length > 0) {
-        const { data: proposals } = await supabase
-          .from('proposals')
-          .select('status')
-          .in('cargo_id', cargoIds);
+      const proposals = await db.select({ status: proposalsTable.status })
+        .from(proposalsTable).where(inArray(proposalsTable.cargoId, cargoIds));
 
-        totalProposals = proposals?.length ?? 0;
-        acceptedProposals = (proposals ?? []).filter((p: any) => p.status === 'accepted').length;
-      }
-
-      return { totalCargos, totalProposals, acceptedProposals };
+      return {
+        totalCargos,
+        totalProposals: proposals.length,
+        acceptedProposals: proposals.filter(p => p.status === 'accepted').length,
+      };
     }
 
     if (user.role === 'transportadora') {
-      const { data: proposals } = await supabase
-        .from('proposals')
-        .select('status')
-        .eq('user_id', userId);
+      const proposals = await db.select({ status: proposalsTable.status })
+        .from(proposalsTable).where(eq(proposalsTable.userId, userId));
 
-      const totalProposals = proposals?.length ?? 0;
-      const acceptedProposals = (proposals ?? []).filter((p: any) => p.status === 'accepted').length;
+      const [{ value: totalCargos }] = await db.select({ value: count() })
+        .from(cargosTable).where(eq(cargosTable.status, 'open'));
 
-      const { data: cargos } = await supabase
-        .from('cargos')
-        .select('id')
-        .eq('status', 'open');
-
-      return { totalCargos: cargos?.length ?? 0, totalProposals, acceptedProposals };
+      return {
+        totalCargos,
+        totalProposals: proposals.length,
+        acceptedProposals: proposals.filter(p => p.status === 'accepted').length,
+      };
     }
 
     if (user.role === 'motorista') {
-      const { data: assignments } = await supabase
-        .from('assignments')
-        .select('status')
-        .eq('motorista_id', userId);
+      const assignments = await db.select({ status: assignmentsTable.status })
+        .from(assignmentsTable).where(eq(assignmentsTable.motoristaId, userId));
 
-      const total = assignments?.length ?? 0;
-      const accepted = (assignments ?? []).filter((a: any) => a.status === 'accepted').length;
-
-      const { data: cargos } = await supabase
-        .from('cargos')
-        .select('id')
-        .eq('status', 'open');
+      const [{ value: totalCargos }] = await db.select({ value: count() })
+        .from(cargosTable).where(eq(cargosTable.status, 'open'));
 
       return {
-        totalCargos: cargos?.length ?? 0,
-        totalProposals: total,
-        acceptedProposals: accepted,
+        totalCargos,
+        totalProposals: assignments.length,
+        acceptedProposals: assignments.filter(a => a.status === 'accepted').length,
       };
     }
 

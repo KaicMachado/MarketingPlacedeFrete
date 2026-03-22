@@ -4,7 +4,10 @@ import {
   NotFoundException,
   BadRequestException,
 } from '@nestjs/common';
-import { supabase } from '../config/supabase.js';
+import { db } from '@workspace/db';
+import { assignmentsTable, usersTable, cargosTable } from '@workspace/db/schema';
+import { eq, desc } from 'drizzle-orm';
+import { randomUUID } from 'crypto';
 
 interface CreateAssignmentDto {
   cargoId: string;
@@ -17,110 +20,124 @@ interface CreateAssignmentDto {
 @Injectable()
 export class AssignmentsService {
   async create(dto: CreateAssignmentDto, transportadoraId: string) {
-    // Verificar que o caller é transportadora
-    const { data: caller } = await supabase
-      .from('users')
-      .select('role')
-      .eq('id', transportadoraId)
-      .single();
+    const [caller] = await db.select({ role: usersTable.role })
+      .from(usersTable).where(eq(usersTable.id, transportadoraId)).limit(1);
 
     if (!caller || caller.role !== 'transportadora') {
       throw new ForbiddenException('Apenas transportadoras podem atribuir motoristas');
     }
 
-    // Verificar motorista
-    const { data: motorista } = await supabase
-      .from('users')
-      .select('role')
-      .eq('id', dto.motoristaId)
-      .single();
+    const [motorista] = await db.select({ role: usersTable.role })
+      .from(usersTable).where(eq(usersTable.id, dto.motoristaId)).limit(1);
 
     if (!motorista || motorista.role !== 'motorista') {
       throw new BadRequestException('Usuário selecionado não é um motorista');
     }
 
-    const { data: assignment, error } = await supabase
-      .from('assignments')
-      .insert([{
-        cargo_id: dto.cargoId,
-        proposal_id: dto.proposalId,
-        transportadora_id: transportadoraId,
-        motorista_id: dto.motoristaId,
-        value: dto.value ? Number(dto.value) : null,
-        message: dto.message ?? null,
-        status: 'pending',
-      }])
-      .select()
-      .single();
+    const [assignment] = await db.insert(assignmentsTable).values({
+      id: randomUUID(),
+      cargoId: dto.cargoId,
+      proposalId: dto.proposalId,
+      transportadoraId,
+      motoristaId: dto.motoristaId,
+      value: dto.value ? Number(dto.value) : null,
+      message: dto.message ?? null,
+      status: 'pending',
+    }).returning();
 
-    if (error || !assignment) throw new BadRequestException(error?.message ?? 'Erro ao criar atribuição');
-
-    return this.formatOne(assignment);
+    return assignment;
   }
 
   async getMyAssignments(userId: string) {
-    const { data: user } = await supabase
-      .from('users')
-      .select('role')
-      .eq('id', userId)
-      .single();
+    const [user] = await db.select({ role: usersTable.role })
+      .from(usersTable).where(eq(usersTable.id, userId)).limit(1);
 
     if (!user) throw new ForbiddenException('Usuário não encontrado');
 
-    let query = supabase
-      .from('assignments')
-      .select(`
-        *,
-        cargos:cargo_id(title, origin, destination),
-        transportadora:transportadora_id(name),
-        motorista:motorista_id(name)
-      `)
-      .order('created_at', { ascending: false });
+    let rows: any[] = [];
 
     if (user.role === 'motorista') {
-      query = query.eq('motorista_id', userId);
-    } else if (user.role === 'transportadora') {
-      query = query.eq('transportadora_id', userId);
-    } else {
-      return [];
+      rows = await db
+        .select({
+          assignment: assignmentsTable,
+          cargo: cargosTable,
+          transportadora: usersTable,
+        })
+        .from(assignmentsTable)
+        .leftJoin(cargosTable, eq(assignmentsTable.cargoId, cargosTable.id))
+        .leftJoin(usersTable, eq(assignmentsTable.transportadoraId, usersTable.id))
+        .where(eq(assignmentsTable.motoristaId, userId))
+        .orderBy(desc(assignmentsTable.createdAt));
+
+      return rows.map(r => ({
+        id: r.assignment.id,
+        cargoId: r.assignment.cargoId,
+        proposalId: r.assignment.proposalId,
+        transportadoraId: r.assignment.transportadoraId,
+        motoristaId: r.assignment.motoristaId,
+        transportadoraName: r.transportadora?.name ?? 'Desconhecido',
+        motoristaName: 'Você',
+        cargoTitle: r.cargo?.title ?? 'Carga removida',
+        cargoOrigin: r.cargo?.origin ?? '',
+        cargoDestination: r.cargo?.destination ?? '',
+        value: r.assignment.value,
+        message: r.assignment.message ?? null,
+        status: r.assignment.status,
+        createdAt: r.assignment.createdAt,
+      }));
     }
 
-    const { data } = await query;
+    if (user.role === 'transportadora') {
+      // Buscar atribuições desta transportadora com dados do motorista
+      const assignRows = await db
+        .select({ assignment: assignmentsTable, cargo: cargosTable })
+        .from(assignmentsTable)
+        .leftJoin(cargosTable, eq(assignmentsTable.cargoId, cargosTable.id))
+        .where(eq(assignmentsTable.transportadoraId, userId))
+        .orderBy(desc(assignmentsTable.createdAt));
 
-    return (data ?? []).map((a: any) => ({
-      id: a.id,
-      cargoId: a.cargo_id,
-      proposalId: a.proposal_id,
-      transportadoraId: a.transportadora_id,
-      motoristaId: a.motorista_id,
-      transportadoraName: (a.transportadora as any)?.name ?? 'Desconhecido',
-      motoristaName: (a.motorista as any)?.name ?? 'Desconhecido',
-      cargoTitle: a.cargos?.title ?? 'Carga removida',
-      cargoOrigin: a.cargos?.origin ?? '',
-      cargoDestination: a.cargos?.destination ?? '',
-      value: a.value ? Number(a.value) : null,
-      message: a.message ?? null,
-      status: a.status,
-      createdAt: a.created_at,
-    }));
+      const result = await Promise.all(assignRows.map(async r => {
+        const [motoristaUser] = await db.select({ name: usersTable.name })
+          .from(usersTable).where(eq(usersTable.id, r.assignment.motoristaId)).limit(1);
+
+        return {
+          id: r.assignment.id,
+          cargoId: r.assignment.cargoId,
+          proposalId: r.assignment.proposalId,
+          transportadoraId: r.assignment.transportadoraId,
+          motoristaId: r.assignment.motoristaId,
+          transportadoraName: 'Você',
+          motoristaName: motoristaUser?.name ?? 'Desconhecido',
+          cargoTitle: r.cargo?.title ?? 'Carga removida',
+          cargoOrigin: r.cargo?.origin ?? '',
+          cargoDestination: r.cargo?.destination ?? '',
+          value: r.assignment.value,
+          message: r.assignment.message ?? null,
+          status: r.assignment.status,
+          createdAt: r.assignment.createdAt,
+        };
+      }));
+
+      return result;
+    }
+
+    return [];
   }
 
   async getMotoristas() {
-    const { data } = await supabase
-      .from('users')
-      .select('id, name, city, state, vehicle_type, cnh_category, antt')
-      .eq('role', 'motorista')
-      .order('name');
+    const motoristas = await db.select({
+      id: usersTable.id,
+      name: usersTable.name,
+      city: usersTable.city,
+      state: usersTable.state,
+      vehicleType: usersTable.vehicleType,
+      cnhCategory: usersTable.cnhCategory,
+      antt: usersTable.antt,
+    })
+      .from(usersTable)
+      .where(eq(usersTable.role, 'motorista'));
 
-    return (data ?? []).map((u: any) => ({
-      id: u.id,
-      name: u.name,
-      city: u.city,
-      state: u.state,
-      vehicleType: u.vehicle_type,
-      cnhCategory: u.cnh_category,
-      antt: u.antt,
-    }));
+    return motoristas;
   }
 
   async acceptAssignment(assignmentId: string, userId: string) {
@@ -132,36 +149,17 @@ export class AssignmentsService {
   }
 
   private async respond(assignmentId: string, userId: string, status: 'accepted' | 'rejected') {
-    const { data: assignment } = await supabase
-      .from('assignments')
-      .select('*')
-      .eq('id', assignmentId)
-      .single();
+    const [assignment] = await db.select().from(assignmentsTable)
+      .where(eq(assignmentsTable.id, assignmentId)).limit(1);
 
     if (!assignment) throw new NotFoundException('Atribuição não encontrada');
-    if (assignment.motorista_id !== userId) throw new ForbiddenException('Acesso negado');
+    if (assignment.motoristaId !== userId) throw new ForbiddenException('Acesso negado');
 
-    const { data: updated } = await supabase
-      .from('assignments')
-      .update({ status })
-      .eq('id', assignmentId)
-      .select()
-      .single();
+    const [updated] = await db.update(assignmentsTable)
+      .set({ status })
+      .where(eq(assignmentsTable.id, assignmentId))
+      .returning();
 
-    return this.formatOne(updated);
-  }
-
-  private formatOne(a: any) {
-    return {
-      id: a.id,
-      cargoId: a.cargo_id,
-      proposalId: a.proposal_id,
-      transportadoraId: a.transportadora_id,
-      motoristaId: a.motorista_id,
-      value: a.value ? Number(a.value) : null,
-      message: a.message ?? null,
-      status: a.status,
-      createdAt: a.created_at,
-    };
+    return updated;
   }
 }
