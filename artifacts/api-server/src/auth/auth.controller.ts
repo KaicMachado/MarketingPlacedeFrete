@@ -25,7 +25,7 @@ export class AuthController {
   @Post('login')
   @HttpCode(HttpStatus.OK)
   login(@Body() body: any) {
-    return this.authService.login(body);
+    return this.authService.login(body.email, body.password);
   }
 
   @Get('me')

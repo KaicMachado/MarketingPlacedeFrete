@@ -1,46 +1,80 @@
 import { Injectable } from '@nestjs/common';
-import { db } from '@workspace/db';
-import { cargosTable, proposalsTable } from '@workspace/db/schema';
-import { eq, inArray, count } from 'drizzle-orm';
+import { supabase } from '../config/supabase.js';
 
 @Injectable()
 export class DashboardService {
-  async getStats(userId: string, role: string) {
-    if (role === 'embarcador') {
-      const cargos = await db.select().from(cargosTable).where(eq(cargosTable.shipperId, userId));
-      const cargoIds = cargos.map(c => c.id);
-      const proposals = cargoIds.length > 0
-        ? await db.select().from(proposalsTable).where(inArray(proposalsTable.cargoId, cargoIds))
-        : [];
+  async getStats(userId: string) {
+    const { data: user } = await supabase
+      .from('users')
+      .select('role')
+      .eq('id', userId)
+      .single();
+
+    if (!user) return { totalCargos: 0, totalProposals: 0, acceptedProposals: 0 };
+
+    if (user.role === 'embarcador') {
+      const { data: cargos } = await supabase
+        .from('cargos')
+        .select('id')
+        .eq('shipper_id', userId);
+
+      const cargoIds = (cargos ?? []).map((c: any) => c.id);
+      const totalCargos = cargoIds.length;
+
+      let totalProposals = 0;
+      let acceptedProposals = 0;
+
+      if (cargoIds.length > 0) {
+        const { data: proposals } = await supabase
+          .from('proposals')
+          .select('status')
+          .in('cargo_id', cargoIds);
+
+        totalProposals = proposals?.length ?? 0;
+        acceptedProposals = (proposals ?? []).filter((p: any) => p.status === 'accepted').length;
+      }
+
+      return { totalCargos, totalProposals, acceptedProposals };
+    }
+
+    if (user.role === 'transportadora') {
+      const { data: proposals } = await supabase
+        .from('proposals')
+        .select('status')
+        .eq('user_id', userId);
+
+      const totalProposals = proposals?.length ?? 0;
+      const acceptedProposals = (proposals ?? []).filter((p: any) => p.status === 'accepted').length;
+
+      const { data: cargos } = await supabase
+        .from('cargos')
+        .select('id')
+        .eq('status', 'open');
+
+      return { totalCargos: cargos?.length ?? 0, totalProposals, acceptedProposals };
+    }
+
+    if (user.role === 'motorista') {
+      const { data: assignments } = await supabase
+        .from('assignments')
+        .select('status')
+        .eq('motorista_id', userId);
+
+      const total = assignments?.length ?? 0;
+      const accepted = (assignments ?? []).filter((a: any) => a.status === 'accepted').length;
+
+      const { data: cargos } = await supabase
+        .from('cargos')
+        .select('id')
+        .eq('status', 'open');
 
       return {
-        totalCargos: cargos.length,
-        openCargos: cargos.filter(c => c.status === 'open').length,
-        assignedCargos: cargos.filter(c => c.status === 'assigned').length,
-        deliveredCargos: cargos.filter(c => c.status === 'delivered').length,
-        totalProposals: proposals.length,
-        pendingProposals: proposals.filter(p => p.status === 'pending').length,
-        acceptedProposals: proposals.filter(p => p.status === 'accepted').length,
-        totalValue: cargos.reduce((sum, c) => sum + c.value, 0),
-      };
-    } else {
-      const myProposals = await db.select().from(proposalsTable).where(eq(proposalsTable.userId, userId));
-      const [{ openCount }] = await db
-        .select({ openCount: count() })
-        .from(cargosTable)
-        .where(eq(cargosTable.status, 'open'));
-      const accepted = myProposals.filter(p => p.status === 'accepted');
-
-      return {
-        totalCargos: Number(openCount),
-        openCargos: Number(openCount),
-        assignedCargos: 0,
-        deliveredCargos: 0,
-        totalProposals: myProposals.length,
-        pendingProposals: myProposals.filter(p => p.status === 'pending').length,
-        acceptedProposals: accepted.length,
-        totalValue: accepted.reduce((sum, p) => sum + p.value, 0),
+        totalCargos: cargos?.length ?? 0,
+        totalProposals: total,
+        acceptedProposals: accepted,
       };
     }
+
+    return { totalCargos: 0, totalProposals: 0, acceptedProposals: 0 };
   }
 }
