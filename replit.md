@@ -25,6 +25,8 @@ artifacts/
 │       ├── auth/              # AuthModule: register, login, JWT guard/strategy
 │       ├── cargos/            # CargosModule: CRUD de cargas
 │       ├── proposals/         # ProposalsModule: propostas
+│       ├── messages/          # MessagesModule: chat por proposta (polling 4s)
+│       ├── upload/            # UploadModule: upload de imagens (público, sem JWT)
 │       └── dashboard/         # DashboardModule: estatísticas
 └── freight-market/     # Frontend React + Vite (porta 22220)
     └── src/
@@ -38,9 +40,10 @@ lib/
 ├── api-zod/            # Schemas Zod gerados
 └── db/                 # Schema Drizzle + conexão PostgreSQL
     └── src/schema/
-        ├── users.ts
-        ├── cargos.ts
-        └── proposals.ts
+        ├── users.ts       # 25+ colunas (dados pessoais, empresa, CNH, veículo, fotos)
+        ├── cargos.ts      # Carga com shipperId (coluna: shipper_id)
+        ├── proposals.ts   # Proposta com userId (coluna: user_id)
+        └── messages.ts    # Chat por proposta
 ```
 
 ## Detalhes Técnicos - NestJS sem emitDecoratorMetadata

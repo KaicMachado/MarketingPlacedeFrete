@@ -17,20 +17,29 @@ interface RegisterDto {
   email: string;
   password: string;
   role: string;
-  company?: string;
+
+  // Contato
+  ddd?: string;
   phone?: string;
+
+  // Empresa (embarcador + transportadora)
+  company?: string;
+  cnpj?: string;
+  logoUrl?: string;
+  segment?: string;
+  responsibleName?: string;
+
+  // Endereço (todos)
+  address?: string;
+  city?: string;
+  state?: string;
+  zipCode?: string;
 
   // Motorista - Documentos
   cnh?: string;
   cnhCategory?: string;
   cnhExpiry?: string;
   antt?: string;
-
-  // Motorista - Endereço
-  address?: string;
-  city?: string;
-  state?: string;
-  zipCode?: string;
 
   // Motorista - Veículo
   vehicleType?: string;
@@ -39,7 +48,7 @@ interface RegisterDto {
   vehicleYear?: string;
   vehiclePlate?: string;
 
-  // Motorista - Fotos
+  // Fotos
   profilePhotoUrl?: string;
   vehiclePhotoUrl?: string;
 }
@@ -55,16 +64,21 @@ function buildUserResponse(user: typeof usersTable.$inferSelect) {
     name: user.name,
     email: user.email,
     role: user.role,
-    company: user.company ?? null,
+    ddd: user.ddd ?? null,
     phone: user.phone ?? null,
-    cnh: user.cnh ?? null,
-    cnhCategory: user.cnhCategory ?? null,
-    cnhExpiry: user.cnhExpiry ?? null,
-    antt: user.antt ?? null,
+    company: user.company ?? null,
+    cnpj: user.cnpj ?? null,
+    logoUrl: user.logoUrl ?? null,
+    segment: user.segment ?? null,
+    responsibleName: user.responsibleName ?? null,
     address: user.address ?? null,
     city: user.city ?? null,
     state: user.state ?? null,
     zipCode: user.zipCode ?? null,
+    cnh: user.cnh ?? null,
+    cnhCategory: user.cnhCategory ?? null,
+    cnhExpiry: user.cnhExpiry ?? null,
+    antt: user.antt ?? null,
     vehicleType: user.vehicleType ?? null,
     vehicleBrand: user.vehicleBrand ?? null,
     vehicleModel: user.vehicleModel ?? null,
@@ -101,16 +115,21 @@ export class AuthService {
       email: dto.email,
       passwordHash,
       role: dto.role as any,
-      company: dto.company ?? null,
+      ddd: dto.ddd ?? null,
       phone: dto.phone ?? null,
-      cnh: dto.cnh ?? null,
-      cnhCategory: dto.cnhCategory ?? null,
-      cnhExpiry: dto.cnhExpiry ?? null,
-      antt: dto.antt ?? null,
+      company: dto.company ?? null,
+      cnpj: dto.cnpj ?? null,
+      logoUrl: dto.logoUrl ?? null,
+      segment: dto.segment ?? null,
+      responsibleName: dto.responsibleName ?? null,
       address: dto.address ?? null,
       city: dto.city ?? null,
       state: dto.state ?? null,
       zipCode: dto.zipCode ?? null,
+      cnh: dto.cnh ?? null,
+      cnhCategory: dto.cnhCategory ?? null,
+      cnhExpiry: dto.cnhExpiry ?? null,
+      antt: dto.antt ?? null,
       vehicleType: dto.vehicleType ?? null,
       vehicleBrand: dto.vehicleBrand ?? null,
       vehicleModel: dto.vehicleModel ?? null,
@@ -120,13 +139,7 @@ export class AuthService {
       vehiclePhotoUrl: dto.vehiclePhotoUrl ?? null,
     }).returning();
 
-    const token = this.jwtService.sign({
-      id: user.id,
-      email: user.email,
-      role: user.role,
-      name: user.name,
-    });
-
+    const token = this.jwtService.sign({ id: user.id, email: user.email, role: user.role, name: user.name });
     return { token, user: buildUserResponse(user) };
   }
 
@@ -136,22 +149,12 @@ export class AuthService {
     }
 
     const [user] = await db.select().from(usersTable).where(eq(usersTable.email, dto.email)).limit(1);
-    if (!user) {
-      throw new UnauthorizedException('E-mail ou senha inválidos');
-    }
+    if (!user) throw new UnauthorizedException('E-mail ou senha inválidos');
 
     const valid = await bcrypt.compare(dto.password, user.passwordHash);
-    if (!valid) {
-      throw new UnauthorizedException('E-mail ou senha inválidos');
-    }
+    if (!valid) throw new UnauthorizedException('E-mail ou senha inválidos');
 
-    const token = this.jwtService.sign({
-      id: user.id,
-      email: user.email,
-      role: user.role,
-      name: user.name,
-    });
-
+    const token = this.jwtService.sign({ id: user.id, email: user.email, role: user.role, name: user.name });
     return { token, user: buildUserResponse(user) };
   }
 

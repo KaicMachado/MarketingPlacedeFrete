@@ -1,3 +1,4 @@
 export * from "./users";
 export * from "./cargos";
 export * from "./proposals";
+export * from "./messages";
