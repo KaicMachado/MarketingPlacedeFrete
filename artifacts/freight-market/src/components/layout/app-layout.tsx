@@ -12,6 +12,7 @@ import {
   X,
   ClipboardList,
   MessageSquare,
+  UserCircle,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { motion, AnimatePresence } from "framer-motion";
@@ -38,6 +39,9 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
 
     // Motorista: apenas atribuições recebidas de transportadoras
     { label: "Minhas Atribuições", href: "/my-assignments", icon: ClipboardList, roles: ["motorista"], description: "Chat com transportadoras" },
+
+    // Todos
+    { label: "Meu Perfil", href: "/profile", icon: UserCircle, roles: ["embarcador", "transportadora", "motorista"] },
   ].filter(item => item.roles.includes(user.role));
 
   const NavLinks = ({ onClick }: { onClick?: () => void }) => (
