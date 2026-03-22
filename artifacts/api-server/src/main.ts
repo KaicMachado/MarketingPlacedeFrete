@@ -13,7 +13,7 @@ async function bootstrap() {
   app.useStaticAssets(uploadsDir, { prefix: '/api/uploads' });
 
   app.enableCors();
-  app.setGlobalPrefix('api', { exclude: ['/api/uploads/*path'] });
+  app.setGlobalPrefix('api', { exclude: ['/api/uploads/*path', '/api/healthz'] });
 
   const port = Number(process.env['PORT'] ?? 3000);
   if (Number.isNaN(port) || port <= 0) throw new Error(`Invalid PORT: "${process.env['PORT']}"`);
