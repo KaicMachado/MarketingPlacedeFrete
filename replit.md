@@ -32,7 +32,8 @@ Plataforma completa de marketplace de fretes com autenticação JWT, três tipos
 - **Monorepo**: pnpm workspaces
 - **Node.js**: 24
 - **API**: NestJS 11 com tsx (sem emitDecoratorMetadata — usa @Inject() explícito)
-- **Frontend**: React + Vite + TailwindCSS + React Query
+- **WebSocket**: `@nestjs/websockets` + `@nestjs/platform-socket.io` + `socket.io` (ChatGateway)
+- **Frontend**: React + Vite + TailwindCSS + React Query + `socket.io-client`
 - **Banco de dados**: PostgreSQL + Drizzle ORM
 - **Validação**: Zod (gerado via OpenAPI/Orval)
 - **Auth**: JWT via @nestjs/jwt + bcryptjs + passport-jwt
@@ -141,6 +142,25 @@ constructor(private jwtService: JwtService) {}
 - `POST /api/transactions` — Criar transação (amount, receiverId, cargoId?, description?)
 - `GET /api/transactions/:id` — Detalhes de uma transação
 - `PATCH /api/transactions/:id/status` — Atualizar status (pending/paid/failed/refunded)
+
+### WebSocket — Chat em Tempo Real
+- **Path**: `/api/socket.io` (roteado pelo proxy do Replit para o API server)
+- **Auth**: JWT enviado em `socket.auth.token` na conexão
+- **Rooms**: uma room por canal (`proposalId` | `assignmentId` | `interestId`)
+
+| Evento (cliente → servidor) | Payload | Descrição |
+|---|---|---|
+| `join_room` | `{ roomId, proposalId?, assignmentId?, interestId? }` | Entrar no canal e receber histórico via `init_messages` |
+| `send_message` | `{ roomId, content, proposalId?, assignmentId?, interestId? }` | Enviar mensagem (salva no DB, broadcast via `new_message`) |
+| `typing` | `{ roomId }` | Emitir indicador de digitação (broadcast via `user_typing`) |
+| `leave_room` | `{ roomId }` | Sair da room |
+
+| Evento (servidor → cliente) | Payload | Descrição |
+|---|---|---|
+| `init_messages` | `{ messages: [], roomId }` | Histórico ao entrar na room |
+| `new_message` | `Message` | Nova mensagem para toda a room |
+| `user_typing` | `{ userName }` | Outro usuário está digitando |
+| `error` | `{ message }` | Erro de autenticação ou permissão |
 
 ### Propostas
 - `POST /api/proposals` — Enviar proposta (transportadora/motorista)

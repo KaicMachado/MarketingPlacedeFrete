@@ -1,12 +1,14 @@
-import { useEffect, useRef, useState, useCallback } from "react";
+import { useEffect, useRef, useCallback } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { Loader2, Send, MessageSquare, ArrowRight } from "lucide-react";
+import { Loader2, Send, MessageSquare, ArrowRight, Wifi, WifiOff } from "lucide-react";
 import { useAuth } from "@/contexts/auth-context";
-import { getAuthOptions, formatCurrency } from "@/lib/utils";
+import { formatCurrency } from "@/lib/utils";
 import { cn } from "@/lib/utils";
 import { format, isToday, isYesterday, isSameDay } from "date-fns";
 import { ptBR } from "date-fns/locale";
+import { useChatSocket } from "@/hooks/use-chat-socket";
+import { useState } from "react";
 
 interface Message {
   id: string;
@@ -32,27 +34,6 @@ interface ChatModalProps {
   proposalValue?: number;
   otherPartyName: string;
   chatLabel?: string;
-}
-
-async function fetchMessages(params: { proposalId?: string; assignmentId?: string; interestId?: string }): Promise<Message[]> {
-  const qs = params.proposalId
-    ? `proposalId=${params.proposalId}`
-    : params.assignmentId
-      ? `assignmentId=${params.assignmentId}`
-      : `interestId=${params.interestId}`;
-  const res = await fetch(`/api/messages?${qs}`, { headers: getAuthOptions().headers });
-  if (!res.ok) return [];
-  return res.json();
-}
-
-async function postMessage(params: { proposalId?: string; assignmentId?: string; interestId?: string; content: string }): Promise<Message | null> {
-  const res = await fetch("/api/messages", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", ...getAuthOptions().headers },
-    body: JSON.stringify(params),
-  });
-  if (!res.ok) return null;
-  return res.json();
 }
 
 function dateSeparatorLabel(date: Date) {
@@ -82,26 +63,22 @@ function RoleLabel({ role }: { role: string }) {
   );
 }
 
-function TypingIndicator() {
+function TypingIndicator({ userName }: { userName: string }) {
   return (
-    <div className="flex justify-start">
+    <div className="flex justify-start items-end gap-2">
       <div className="bg-white border border-slate-100 rounded-2xl rounded-bl-sm px-4 py-3 shadow-sm">
         <div className="flex gap-1 items-center h-4">
           {[0, 1, 2].map(i => (
-            <motion_dot key={i} delay={i * 0.18} />
+            <span
+              key={i}
+              className="w-2 h-2 rounded-full bg-slate-300 inline-block animate-bounce"
+              style={{ animationDelay: `${i * 0.18}s`, animationDuration: "1s" }}
+            />
           ))}
         </div>
       </div>
+      <span className="text-[10px] text-slate-400 mb-1">{userName} está digitando...</span>
     </div>
-  );
-}
-
-function motion_dot({ delay }: { delay: number }) {
-  return (
-    <span
-      className="w-2 h-2 rounded-full bg-slate-300 inline-block animate-bounce"
-      style={{ animationDelay: `${delay}s`, animationDuration: "1s" }}
-    />
   );
 }
 
@@ -118,47 +95,33 @@ export function ChatModal({
   otherPartyName,
   chatLabel,
 }: ChatModalProps) {
-  const { user } = useAuth();
-  const [messages, setMessages] = useState<Message[]>([]);
+  const { user, token } = useAuth();
   const [input, setInput] = useState("");
-  const [loading, setLoading] = useState(false);
   const [sending, setSending] = useState(false);
-  const [isTyping, setIsTyping] = useState(false);
-  const [prevCount, setPrevCount] = useState(0);
   const bottomRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const intervalRef = useRef<NodeJS.Timeout | null>(null);
-  const typingTimeout = useRef<NodeJS.Timeout | null>(null);
+  const prevCountRef = useRef(0);
 
-  const channelId = proposalId || assignmentId || interestId;
+  const roomId = proposalId ?? assignmentId ?? interestId;
+
+  const { messages, connected, isLoading, typingUser, sendMessage, emitTyping } = useChatSocket({
+    token,
+    enabled: open,
+    roomId,
+    proposalId,
+    assignmentId,
+    interestId,
+  });
 
   const scrollToBottom = useCallback((smooth = true) => {
     bottomRef.current?.scrollIntoView({ behavior: smooth ? "smooth" : "instant" });
   }, []);
 
-  const load = useCallback(async () => {
-    const msgs = await fetchMessages({ proposalId, assignmentId, interestId });
-    setMessages(prev => {
-      if (msgs.length !== prev.length) setPrevCount(prev.length);
-      return msgs;
-    });
-  }, [proposalId, assignmentId, interestId]);
-
   useEffect(() => {
-    if (!open || !channelId) {
-      if (intervalRef.current) clearInterval(intervalRef.current);
-      return;
-    }
-    setMessages([]);
-    setPrevCount(0);
-    setLoading(true);
-    load().finally(() => setLoading(false));
-    intervalRef.current = setInterval(load, 4000);
-    return () => { if (intervalRef.current) clearInterval(intervalRef.current); };
-  }, [open, channelId]);
-
-  useEffect(() => {
-    if (messages.length > 0) scrollToBottom(messages.length === 1);
+    if (messages.length === 0) return;
+    const wasAtBottom = messages.length !== prevCountRef.current;
+    prevCountRef.current = messages.length;
+    scrollToBottom(wasAtBottom);
   }, [messages.length]);
 
   const adjustHeight = () => {
@@ -171,22 +134,16 @@ export function ChatModal({
   const handleInputChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     setInput(e.target.value);
     adjustHeight();
-    setIsTyping(true);
-    if (typingTimeout.current) clearTimeout(typingTimeout.current);
-    typingTimeout.current = setTimeout(() => setIsTyping(false), 1500);
+    emitTyping();
   };
 
   const send = async () => {
-    if (!input.trim() || sending) return;
+    if (!input.trim() || sending || !connected) return;
     const text = input.trim();
     setInput("");
     if (textareaRef.current) textareaRef.current.style.height = "42px";
     setSending(true);
-    const msg = await postMessage({ proposalId, assignmentId, interestId, content: text });
-    if (msg) {
-      setMessages(prev => [...prev, msg]);
-      setTimeout(() => scrollToBottom(), 50);
-    }
+    sendMessage(text);
     setSending(false);
   };
 
@@ -225,6 +182,16 @@ export function ChatModal({
                         {chatLabel}
                       </span>
                     )}
+                    {/* Connection status indicator */}
+                    <span className={cn(
+                      "flex items-center gap-1 text-[9px] font-bold px-1.5 py-0.5 rounded-full",
+                      connected ? "bg-emerald-500/30 text-emerald-100" : "bg-white/20 text-white/60"
+                    )}>
+                      {connected
+                        ? <><Wifi className="w-2.5 h-2.5" /> Ao vivo</>
+                        : <><WifiOff className="w-2.5 h-2.5" /> Conectando...</>
+                      }
+                    </span>
                   </div>
                   <p className="text-white/75 text-xs font-medium truncate mt-0.5">{cargoTitle}</p>
                 </div>
@@ -248,10 +215,11 @@ export function ChatModal({
         </div>
 
         {/* Messages */}
-        <div className="flex-1 overflow-y-auto px-4 py-4 space-y-1 bg-slate-50 min-h-0"
-          style={{ backgroundImage: "radial-gradient(circle at 1px 1px, rgba(0,0,0,0.03) 1px, transparent 0)", backgroundSize: "24px 24px" }}>
-
-          {loading ? (
+        <div
+          className="flex-1 overflow-y-auto px-4 py-4 space-y-1 bg-slate-50 min-h-0"
+          style={{ backgroundImage: "radial-gradient(circle at 1px 1px, rgba(0,0,0,0.03) 1px, transparent 0)", backgroundSize: "24px 24px" }}
+        >
+          {isLoading ? (
             <div className="flex items-center justify-center h-32">
               <Loader2 className="w-7 h-7 animate-spin text-primary" />
             </div>
@@ -275,7 +243,6 @@ export function ChatModal({
                   <div className="flex-1 h-px bg-slate-200" />
                 </div>
 
-                {/* Messages of the day */}
                 <div className="space-y-1">
                   {dayMsgs.map((msg, idx) => {
                     const isMe = msg.senderId === user?.id;
@@ -294,7 +261,7 @@ export function ChatModal({
                           </div>
                         )}
                         <div className={cn(
-                          "max-w-[78%] px-4 py-2.5 shadow-sm transition-all",
+                          "max-w-[78%] px-4 py-2.5 shadow-sm",
                           isMe
                             ? cn("bg-primary text-white",
                                 isFirstInGroup && isLastInGroup ? "rounded-2xl rounded-br-sm"
@@ -320,7 +287,7 @@ export function ChatModal({
             ))
           )}
 
-          {isTyping && <TypingIndicator />}
+          {typingUser && <TypingIndicator userName={typingUser} />}
           <div ref={bottomRef} />
         </div>
 
@@ -333,24 +300,25 @@ export function ChatModal({
               onChange={handleInputChange}
               onKeyDown={handleKey}
               rows={1}
-              placeholder="Mensagem... (Enter para enviar)"
-              className="flex-1 resize-none rounded-2xl border border-input bg-slate-50 px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary transition-all overflow-y-auto"
+              placeholder={connected ? "Mensagem... (Enter para enviar)" : "Conectando..."}
+              disabled={!connected}
+              className="flex-1 resize-none rounded-2xl border border-input bg-slate-50 px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary transition-all overflow-y-auto disabled:opacity-50"
               style={{ minHeight: "42px", maxHeight: "120px" }}
             />
             <Button
               size="icon"
               className={cn(
                 "h-[42px] w-[42px] rounded-2xl shadow-md shadow-primary/20 shrink-0 transition-all",
-                input.trim() ? "bg-primary hover:bg-primary/90 scale-100" : "bg-slate-200 hover:bg-slate-200 scale-95 cursor-not-allowed"
+                input.trim() && connected ? "bg-primary hover:bg-primary/90 scale-100" : "bg-slate-200 hover:bg-slate-200 scale-95 cursor-not-allowed"
               )}
               onClick={send}
-              disabled={!input.trim() || sending}
+              disabled={!input.trim() || sending || !connected}
             >
               {sending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
             </Button>
           </div>
           <p className="text-[10px] text-slate-400 mt-2 text-center">
-            Conversa privada entre você e {otherPartyName}
+            Conversa em tempo real com {otherPartyName}
           </p>
         </div>
 
