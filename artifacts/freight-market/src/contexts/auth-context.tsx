@@ -36,6 +36,7 @@ interface AuthContextType {
   isLoading: boolean;
   login: (token: string, user: AuthUser) => void;
   logout: () => void;
+  updateUser: (profile: any) => void;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -118,8 +119,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setLocation("/login");
   };
 
+  const handleUpdateUser = (profile: any) => {
+    setUser(mapProfile(profile));
+  };
+
   return (
-    <AuthContext.Provider value={{ user, token, isLoading, login: handleLogin, logout: handleLogout }}>
+    <AuthContext.Provider value={{ user, token, isLoading, login: handleLogin, logout: handleLogout, updateUser: handleUpdateUser }}>
       {children}
     </AuthContext.Provider>
   );

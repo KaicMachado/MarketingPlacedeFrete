@@ -118,6 +118,37 @@ export class AuthService {
     return this.sanitize(user);
   }
 
+  async updateProfile(userId: string, dto: Partial<{
+    name: string; ddd: string; phone: string; company: string; cnpj: string;
+    segment: string; responsibleName: string; address: string; city: string;
+    state: string; zipCode: string; cnh: string; cnhCategory: string; cnhExpiry: string;
+    antt: string; vehicleType: string; vehicleBrand: string; vehicleModel: string;
+    vehicleYear: string; vehiclePlate: string;
+  }>) {
+    const allowed: any = {};
+    const fields = ['name','ddd','phone','company','cnpj','segment','responsibleName',
+      'address','city','state','zipCode','cnh','cnhCategory','cnhExpiry','antt',
+      'vehicleType','vehicleBrand','vehicleModel','vehicleYear','vehiclePlate'];
+    for (const f of fields) {
+      if (dto[f as keyof typeof dto] !== undefined) allowed[f] = dto[f as keyof typeof dto] ?? null;
+    }
+    if (Object.keys(allowed).length === 0) throw new BadRequestException('Nenhum campo para atualizar');
+    await db.update(usersTable).set(allowed).where(eq(usersTable.id, userId));
+    return this.getMe(userId);
+  }
+
+  async changePassword(userId: string, currentPassword: string, newPassword: string) {
+    if (!currentPassword || !newPassword) throw new BadRequestException('Senha atual e nova senha são obrigatórias');
+    if (newPassword.length < 6) throw new BadRequestException('Nova senha deve ter no mínimo 6 caracteres');
+    const [user] = await db.select().from(usersTable).where(eq(usersTable.id, userId)).limit(1);
+    if (!user) throw new UnauthorizedException('Usuário não encontrado');
+    const valid = await bcrypt.compare(currentPassword, user.passwordHash);
+    if (!valid) throw new UnauthorizedException('Senha atual incorreta');
+    const hash = await bcrypt.hash(newPassword, 10);
+    await db.update(usersTable).set({ passwordHash: hash }).where(eq(usersTable.id, userId));
+    return { success: true };
+  }
+
   private sanitize(u: any) {
     return {
       id: u.id,

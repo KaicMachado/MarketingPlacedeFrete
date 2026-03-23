@@ -19,6 +19,8 @@ import {
   Wallet,
   ShieldCheck,
   Users,
+  KeyRound,
+  Receipt,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { motion, AnimatePresence } from "framer-motion";
@@ -102,6 +104,11 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
     { label: "Favoritos", href: "/my-favorites", icon: Heart, roles: ["transportadora", "motorista"] },
     { label: "Carteira", href: "/transactions", icon: Wallet, roles: ["embarcador", "transportadora", "motorista"] },
     { label: "Score de Confiança", href: "/trust-score", icon: ShieldCheck, roles: ["embarcador", "transportadora", "motorista"], description: "Sua reputação na plataforma" },
+
+    // Embarcador exclusivo
+    { label: "Acessos", href: "/acessos", icon: KeyRound, roles: ["embarcador"], description: "Logins de colaboradores" },
+    { label: "Faturas", href: "/faturas", icon: Receipt, roles: ["embarcador"], description: "Plano e histórico de pagamentos" },
+
     { label: "Meu Perfil", href: "/profile", icon: UserCircle, roles: ["embarcador", "transportadora", "motorista"] },
   ].filter(item => item.roles.includes(user.role));
 

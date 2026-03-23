@@ -23,6 +23,8 @@ import MyFavorites from "@/pages/my-favorites";
 import Transactions from "@/pages/transactions";
 import TrustScore from "@/pages/trust-score";
 import FavoriteCarriers from "@/pages/favorite-carriers";
+import Acessos from "@/pages/acessos";
+import Faturas from "@/pages/faturas";
 import NotFound from "@/pages/not-found";
 
 const queryClient = new QueryClient({
@@ -75,6 +77,8 @@ function Router() {
       <Route path="/transactions"><ProtectedRoute component={Transactions} /></Route>
       <Route path="/trust-score"><ProtectedRoute component={TrustScore} /></Route>
       <Route path="/favorite-carriers"><ProtectedRoute component={FavoriteCarriers} /></Route>
+      <Route path="/acessos"><ProtectedRoute component={Acessos} /></Route>
+      <Route path="/faturas"><ProtectedRoute component={Faturas} /></Route>
 
       <Route><ProtectedRoute component={NotFound} /></Route>
     </Switch>
