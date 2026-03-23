@@ -32,6 +32,12 @@ export class CargosController {
     return this.cargosService.getMyCargos(req.user.id);
   }
 
+  @Get('recommended')
+  @UseGuards(JwtAuthGuard)
+  getRecommended(@Request() req: any) {
+    return this.cargosService.getRecommendedCargos(req.user.id);
+  }
+
   @Post()
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('embarcador')

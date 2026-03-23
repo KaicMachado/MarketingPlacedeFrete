@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Scale, DollarSign, PackageOpen, Loader2, ArrowRight, Truck, Search, X, SlidersHorizontal, Zap, Heart } from "lucide-react";
+import { RecommendedCargos } from "@/components/recommended-cargos";
 import { useToast } from "@/hooks/use-toast";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { useForm } from "react-hook-form";
@@ -160,6 +161,14 @@ export default function CargosList() {
           </div>
         )}
       </div>
+
+      {/* Recommended cargos */}
+      {user?.role !== "embarcador" && (
+        <RecommendedCargos
+          canPropose={canPropose}
+          onPropose={canPropose ? openProposalDialog : undefined}
+        />
+      )}
 
       {/* Search + filter bar */}
       {cargos && cargos.length > 0 && (

@@ -6,7 +6,7 @@ import {
 } from '@nestjs/common';
 import { db } from '@workspace/db';
 import { cargosTable, proposalsTable, usersTable } from '@workspace/db/schema';
-import { eq, desc } from 'drizzle-orm';
+import { eq, desc, or, ilike, and, ne } from 'drizzle-orm';
 import { randomUUID } from 'crypto';
 
 interface CreateCargoDto {
@@ -64,6 +64,47 @@ export class CargosService {
     return db.select().from(cargosTable)
       .where(eq(cargosTable.shipperId, userId))
       .orderBy(desc(cargosTable.createdAt));
+  }
+
+  async getRecommendedCargos(userId: string) {
+    const [user] = await db.select({ city: usersTable.city, state: usersTable.state })
+      .from(usersTable).where(eq(usersTable.id, userId)).limit(1);
+
+    const city = user?.city?.trim();
+    const state = user?.state?.trim();
+
+    const hasLocation = !!(city || state);
+
+    if (hasLocation) {
+      const conditions: any[] = [];
+      if (city) {
+        conditions.push(ilike(cargosTable.origin, `%${city}%`));
+        conditions.push(ilike(cargosTable.destination, `%${city}%`));
+      }
+      if (state) {
+        conditions.push(ilike(cargosTable.origin, `%${state}%`));
+        conditions.push(ilike(cargosTable.destination, `%${state}%`));
+      }
+
+      const regionMatches = await db.select()
+        .from(cargosTable)
+        .where(and(eq(cargosTable.status, 'open'), or(...conditions)))
+        .orderBy(desc(cargosTable.isUrgent), desc(cargosTable.createdAt))
+        .limit(8);
+
+      if (regionMatches.length > 0) {
+        return { cargos: regionMatches, matchedBy: city ?? state, hasLocation: true };
+      }
+    }
+
+    // Fallback: urgentes e mais recentes quando sem localização ou sem matches
+    const fallback = await db.select()
+      .from(cargosTable)
+      .where(eq(cargosTable.status, 'open'))
+      .orderBy(desc(cargosTable.isUrgent), desc(cargosTable.createdAt))
+      .limit(8);
+
+    return { cargos: fallback, matchedBy: null, hasLocation };
   }
 
   async deliverCargo(id: string, userId: string) {

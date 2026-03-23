@@ -108,6 +108,7 @@ constructor(private jwtService: JwtService) {}
 - `GET /api/cargos` — Listar cargas (filtro: ?status=open|assigned|delivered)
 - `POST /api/cargos` — Criar carga (embarcador only) — campos: title, origin, destination, weight, value, vehicleType?, isUrgent?, description?, imageUrl?
 - `GET /api/cargos/my` — Minhas cargas (requer auth)
+- `GET /api/cargos/recommended` — Recomendações personalizadas (filtra por city/state do usuário; fallback: urgentes + recentes)
 - `PATCH /api/cargos/:id/deliver` — Marcar carga como entregue (embarcador only)
 - `GET /api/cargos/:id` — Detalhes + propostas
 
