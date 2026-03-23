@@ -7,17 +7,25 @@ Plataforma completa de marketplace de fretes com autenticação JWT, três tipos
 ## Regras de Comunicação (Critical)
 
 - **Embarcador ↔ Transportadora**: Negociação via propostas + chat de proposta. Embarcador publica cargas, transportadora envia proposta, embarcador aceita.
-- **Transportadora ↔ Motorista**: Após proposta aceita, transportadora atribui motorista via sistema de atribuições. Chat de atribuição é exclusivo entre eles.
-- **Motorista não envia propostas** (recebe atribuições das transportadoras). Backend retorna 403 se motorista tentar criar proposta.
-- **Canal duplo de mensagens**: `messages` table tem `proposalId` (embarcador↔transportadora) ou `assignmentId` (transportadora↔motorista), ambos nullable.
+- **Transportadora ↔ Motorista (direto)**: Após proposta aceita, transportadora atribui motorista via sistema de atribuições. Chat de atribuição é exclusivo entre eles.
+- **Transportadora ↔ Motorista (portal)**: Transportadora anuncia frete no portal público; motorista demonstra interesse; canal de chat via `interestId` é criado.
+- **Motorista não envia propostas** (recebe atribuições ou demonstra interesse em anúncios). Backend retorna 403 se motorista tentar criar proposta.
+- **Canal triplo de mensagens**: `messages` table tem `proposalId` (embarcador↔transportadora), `assignmentId` (transportadora↔motorista direto) ou `interestId` (transportadora↔motorista via anúncio).
 
 ## Fluxo Completo
 
+**Fluxo 1 — Atribuição Direta:**
 1. Embarcador cria carga
 2. Transportadora envia proposta + negocia via chat de proposta
 3. Embarcador aceita proposta → carga vira "assigned"
 4. Transportadora atribui motorista (via POST /api/assignments)
 5. Motorista aceita/rejeita atribuição + chat com transportadora via chat de atribuição
+
+**Fluxo 2 — Portal de Anúncios (estilo FreteRas):**
+1. Transportadora (com proposta aceita) anuncia o frete no portal (POST /api/freight-announcements)
+2. Motoristas veem o anúncio no "Quadro de Fretes" (/freight-board)
+3. Motorista clica "Tenho Interesse" → cria registro em `announcement_interests` + canal de chat
+4. Transportadora vê interessados em "Meus Anúncios" e conversa com cada motorista
 
 ## Stack
 

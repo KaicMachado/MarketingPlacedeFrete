@@ -13,6 +13,8 @@ import {
   ClipboardList,
   MessageSquare,
   UserCircle,
+  Megaphone,
+  LayoutGrid,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { motion, AnimatePresence } from "framer-motion";
@@ -39,6 +41,10 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
 
     // Motorista: apenas atribuições recebidas de transportadoras
     { label: "Minhas Atribuições", href: "/my-assignments", icon: ClipboardList, roles: ["motorista"], description: "Chat com transportadoras" },
+    { label: "Quadro de Fretes", href: "/freight-board", icon: LayoutGrid, roles: ["motorista"], description: "Fretes anunciados pelas transportadoras" },
+
+    // Transportadora: portal de anúncios
+    { label: "Anunciar Frete", href: "/my-announcements", icon: Megaphone, roles: ["transportadora"], description: "Portal para motoristas" },
 
     // Todos
     { label: "Meu Perfil", href: "/profile", icon: UserCircle, roles: ["embarcador", "transportadora", "motorista"] },

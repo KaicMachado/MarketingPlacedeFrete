@@ -6,7 +6,7 @@ import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Loader2, FileText, ArrowRight, Truck, MessageSquare, UserPlus, Search, Check, X } from "lucide-react";
+import { Loader2, FileText, ArrowRight, Truck, MessageSquare, UserPlus, Search, Check, X, Megaphone } from "lucide-react";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { ChatModal } from "@/components/ui/chat-modal";
@@ -176,11 +176,109 @@ function AssignMotoristaModal({
   );
 }
 
+// Modal para anunciar frete para motoristas
+function AnnounceFreightModal({ open, onOpenChange, proposal }: { open: boolean; onOpenChange: (v: boolean) => void; proposal: any }) {
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+  const [freightValue, setFreightValue] = useState(proposal?.value?.toString() ?? "");
+  const [vehicleType, setVehicleType] = useState("");
+  const [weight, setWeight] = useState("");
+  const [notes, setNotes] = useState("");
+
+  const { mutate: announce, isPending } = useMutation({
+    mutationFn: async () => {
+      const res = await fetch("/api/freight-announcements", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...getAuthOptions().headers },
+        body: JSON.stringify({
+          proposalId: proposal.id,
+          cargoId: proposal.cargoId,
+          origin: proposal.cargoOrigin,
+          destination: proposal.cargoDestination,
+          vehicleType: vehicleType || undefined,
+          weight: weight ? parseFloat(weight) : undefined,
+          freightValue: freightValue ? parseFloat(freightValue) : undefined,
+          notes: notes || undefined,
+        }),
+      });
+      if (!res.ok) throw new Error((await res.json()).message);
+      return res.json();
+    },
+    onSuccess: () => {
+      toast({ title: "Frete anunciado!", description: "Motoristas já podem ver e demonstrar interesse no seu frete." });
+      queryClient.invalidateQueries({ queryKey: ["/api/freight-announcements/my"] });
+      onOpenChange(false);
+    },
+    onError: (err: any) => {
+      toast({ title: "Erro ao anunciar", description: err.message, variant: "destructive" });
+    },
+  });
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-[500px] rounded-3xl p-0 overflow-hidden">
+        <div className="bg-emerald-600 px-6 py-5">
+          <DialogHeader>
+            <DialogTitle className="text-white font-display text-xl flex items-center gap-2">
+              <Megaphone className="w-5 h-5" /> Anunciar Frete para Motoristas
+            </DialogTitle>
+            <p className="text-white/70 text-sm mt-1">
+              {proposal?.cargoOrigin} → {proposal?.cargoDestination}
+            </p>
+          </DialogHeader>
+        </div>
+
+        <div className="p-6 space-y-4">
+          <div>
+            <label className="block text-sm font-semibold text-foreground mb-2">Valor Oferecido ao Motorista (R$)</label>
+            <input type="number" value={freightValue} onChange={e => setFreightValue(e.target.value)}
+              className="w-full px-4 py-3 rounded-xl border border-input bg-slate-50 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
+              placeholder="Ex: 3500.00" />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-sm font-semibold text-foreground mb-2">Tipo de Veículo</label>
+              <input type="text" value={vehicleType} onChange={e => setVehicleType(e.target.value)}
+                className="w-full px-4 py-3 rounded-xl border border-input bg-slate-50 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
+                placeholder="Ex: Carreteiro" />
+            </div>
+            <div>
+              <label className="block text-sm font-semibold text-foreground mb-2">Peso (kg)</label>
+              <input type="number" value={weight} onChange={e => setWeight(e.target.value)}
+                className="w-full px-4 py-3 rounded-xl border border-input bg-slate-50 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
+                placeholder="Ex: 5000" />
+            </div>
+          </div>
+          <div>
+            <label className="block text-sm font-semibold text-foreground mb-2">Observações</label>
+            <textarea value={notes} onChange={e => setNotes(e.target.value)} rows={3}
+              className="w-full px-4 py-3 rounded-xl border border-input bg-slate-50 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/40 resize-none"
+              placeholder="Detalhes da carga, requisitos especiais, horário de coleta..." />
+          </div>
+          <div className="flex gap-3 pt-2">
+            <Button variant="outline" className="flex-1 rounded-xl" onClick={() => onOpenChange(false)}>
+              Cancelar
+            </Button>
+            <Button
+              className="flex-1 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white shadow-lg shadow-emerald-600/20"
+              disabled={isPending}
+              onClick={() => announce()}
+            >
+              {isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <><Megaphone className="w-4 h-4 mr-2" />Publicar Anúncio</>}
+            </Button>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 export default function MyProposals() {
   const { user } = useAuth();
   const { data: proposals, isLoading } = useGetMyProposals({ request: getAuthOptions() });
   const [chatProposal, setChatProposal] = useState<{ id: string; cargoTitle: string; cargoOrigin: string; cargoDestination: string; value: number } | null>(null);
   const [assignProposal, setAssignProposal] = useState<any | null>(null);
+  const [announceProposal, setAnnounceProposal] = useState<any | null>(null);
 
   if (isLoading) return (
     <div className="h-[60vh] flex flex-col items-center justify-center gap-4">
@@ -258,7 +356,7 @@ export default function MyProposals() {
                   Chat com Embarcador
                 </Button>
 
-                {/* Lance aceito: botão para atribuir motorista */}
+                {/* Lance aceito: botões para atribuir motorista ou anunciar frete */}
                 {proposal.status === "accepted" && (
                   <>
                     <div className="p-3 bg-emerald-50 rounded-2xl border border-emerald-100 text-sm text-emerald-800 font-bold flex items-center gap-2 mb-3">
@@ -266,11 +364,19 @@ export default function MyProposals() {
                       Proposta aceita! Agora atribua um motorista.
                     </div>
                     <Button
-                      className="w-full rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white shadow-lg shadow-emerald-600/20"
+                      className="w-full rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white shadow-lg shadow-emerald-600/20 mb-2"
                       onClick={() => setAssignProposal(proposal)}
                     >
                       <UserPlus className="w-4 h-4 mr-2" />
-                      Atribuir Motorista
+                      Atribuir Motorista Diretamente
+                    </Button>
+                    <Button
+                      variant="outline"
+                      className="w-full rounded-xl border-emerald-300 text-emerald-700 hover:bg-emerald-50"
+                      onClick={() => setAnnounceProposal(proposal)}
+                    >
+                      <Megaphone className="w-4 h-4 mr-2" />
+                      Anunciar no Portal de Motoristas
                     </Button>
                   </>
                 )}
@@ -301,6 +407,15 @@ export default function MyProposals() {
           open={!!assignProposal}
           onOpenChange={(v) => !v && setAssignProposal(null)}
           proposal={assignProposal}
+        />
+      )}
+
+      {/* Modal para anunciar frete */}
+      {announceProposal && (
+        <AnnounceFreightModal
+          open={!!announceProposal}
+          onOpenChange={(v) => !v && setAnnounceProposal(null)}
+          proposal={announceProposal}
         />
       )}
     </div>

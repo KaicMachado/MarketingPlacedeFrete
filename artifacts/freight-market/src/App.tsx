@@ -16,6 +16,8 @@ import CreateCargo from "@/pages/create-cargo";
 import CargoDetail from "@/pages/cargo-detail";
 import MyProposals from "@/pages/my-proposals";
 import MyAssignments from "@/pages/my-assignments";
+import FreightBoard from "@/pages/freight-board";
+import MyAnnouncements from "@/pages/my-announcements";
 import Profile from "@/pages/profile";
 import NotFound from "@/pages/not-found";
 
@@ -63,6 +65,8 @@ function Router() {
       <Route path="/cargos/:id"><ProtectedRoute component={CargoDetail} /></Route>
       <Route path="/my-proposals"><ProtectedRoute component={MyProposals} /></Route>
       <Route path="/my-assignments"><ProtectedRoute component={MyAssignments} /></Route>
+      <Route path="/freight-board"><ProtectedRoute component={FreightBoard} /></Route>
+      <Route path="/my-announcements"><ProtectedRoute component={MyAnnouncements} /></Route>
       <Route path="/profile"><ProtectedRoute component={Profile} /></Route>
 
       <Route><ProtectedRoute component={NotFound} /></Route>

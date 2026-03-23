@@ -12,6 +12,7 @@ interface Message {
   id: string;
   proposalId?: string | null;
   assignmentId?: string | null;
+  interestId?: string | null;
   senderId: string;
   senderName: string;
   senderRole: string;
@@ -24,6 +25,7 @@ interface ChatModalProps {
   onOpenChange: (open: boolean) => void;
   proposalId?: string;
   assignmentId?: string;
+  interestId?: string;
   cargoTitle: string;
   cargoOrigin?: string;
   cargoDestination?: string;
@@ -32,16 +34,18 @@ interface ChatModalProps {
   chatLabel?: string;
 }
 
-async function fetchMessages(params: { proposalId?: string; assignmentId?: string }): Promise<Message[]> {
+async function fetchMessages(params: { proposalId?: string; assignmentId?: string; interestId?: string }): Promise<Message[]> {
   const qs = params.proposalId
     ? `proposalId=${params.proposalId}`
-    : `assignmentId=${params.assignmentId}`;
+    : params.assignmentId
+      ? `assignmentId=${params.assignmentId}`
+      : `interestId=${params.interestId}`;
   const res = await fetch(`/api/messages?${qs}`, { headers: getAuthOptions().headers });
   if (!res.ok) return [];
   return res.json();
 }
 
-async function postMessage(params: { proposalId?: string; assignmentId?: string; content: string }): Promise<Message | null> {
+async function postMessage(params: { proposalId?: string; assignmentId?: string; interestId?: string; content: string }): Promise<Message | null> {
   const res = await fetch("/api/messages", {
     method: "POST",
     headers: { "Content-Type": "application/json", ...getAuthOptions().headers },
@@ -106,6 +110,7 @@ export function ChatModal({
   onOpenChange,
   proposalId,
   assignmentId,
+  interestId,
   cargoTitle,
   cargoOrigin,
   cargoDestination,
@@ -125,19 +130,19 @@ export function ChatModal({
   const intervalRef = useRef<NodeJS.Timeout | null>(null);
   const typingTimeout = useRef<NodeJS.Timeout | null>(null);
 
-  const channelId = proposalId || assignmentId;
+  const channelId = proposalId || assignmentId || interestId;
 
   const scrollToBottom = useCallback((smooth = true) => {
     bottomRef.current?.scrollIntoView({ behavior: smooth ? "smooth" : "instant" });
   }, []);
 
   const load = useCallback(async () => {
-    const msgs = await fetchMessages({ proposalId, assignmentId });
+    const msgs = await fetchMessages({ proposalId, assignmentId, interestId });
     setMessages(prev => {
       if (msgs.length !== prev.length) setPrevCount(prev.length);
       return msgs;
     });
-  }, [proposalId, assignmentId]);
+  }, [proposalId, assignmentId, interestId]);
 
   useEffect(() => {
     if (!open || !channelId) {
@@ -177,7 +182,7 @@ export function ChatModal({
     setInput("");
     if (textareaRef.current) textareaRef.current.style.height = "42px";
     setSending(true);
-    const msg = await postMessage({ proposalId, assignmentId, content: text });
+    const msg = await postMessage({ proposalId, assignmentId, interestId, content: text });
     if (msg) {
       setMessages(prev => [...prev, msg]);
       setTimeout(() => scrollToBottom(), 50);

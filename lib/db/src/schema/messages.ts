@@ -6,6 +6,7 @@ export const messagesTable = pgTable("messages", {
   id: text("id").primaryKey(),
   proposalId: text("proposal_id"),
   assignmentId: text("assignment_id"),
+  interestId: text("interest_id"),
   senderId: text("sender_id").notNull(),
   senderName: text("sender_name").notNull(),
   senderRole: text("sender_role").notNull(),
