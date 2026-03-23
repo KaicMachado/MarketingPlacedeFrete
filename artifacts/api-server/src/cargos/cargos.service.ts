@@ -17,7 +17,12 @@ interface CreateCargoDto {
   weight: number;
   value: number;
   vehicleType?: string;
+  bodyType?: string;
   isUrgent?: boolean;
+  isTrackable?: boolean;
+  freightNegotiable?: boolean;
+  pickupDate?: string;
+  deliveryDate?: string;
   imageUrl?: string;
 }
 
@@ -42,7 +47,12 @@ export class CargosService {
       weight: Number(dto.weight),
       value: Number(dto.value),
       vehicleType: dto.vehicleType ?? null,
+      bodyType: dto.bodyType ?? null,
       isUrgent: dto.isUrgent ? 1 : 0,
+      isTrackable: dto.isTrackable ? 1 : 0,
+      freightNegotiable: dto.freightNegotiable ? 1 : 0,
+      pickupDate: dto.pickupDate ?? null,
+      deliveryDate: dto.deliveryDate ?? null,
       imageUrl: dto.imageUrl ?? null,
       status: 'open',
       proposalCount: 0,
