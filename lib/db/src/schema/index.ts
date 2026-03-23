@@ -8,4 +8,5 @@ export * from "./announcement-interests";
 export * from "./ratings";
 export * from "./transactions";
 export * from "./favorites";
+export * from "./favorite-carriers";
 export * from "./stored-notifications";

@@ -18,6 +18,7 @@ import {
   Heart,
   Wallet,
   ShieldCheck,
+  Users,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { motion, AnimatePresence } from "framer-motion";
@@ -61,11 +62,15 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
 
   const navItems = [
     { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard, roles: ["embarcador", "transportadora", "motorista"] },
-    { label: "Buscar Cargas", href: "/cargos", icon: PackageSearch, roles: ["embarcador", "transportadora", "motorista"] },
+    { label: "Buscar Cargas", href: "/cargos", icon: PackageSearch, roles: ["transportadora", "motorista"] },
 
     // Embarcador
     { label: "Minhas Cargas", href: "/my-cargos", icon: FileText, roles: ["embarcador"] },
     { label: "Nova Carga", href: "/cargos/new", icon: PackagePlus, roles: ["embarcador"] },
+    {
+      label: "Transportadores Favoritos", href: "/favorite-carriers", icon: Users,
+      roles: ["embarcador"], description: "Parceiros e avaliações",
+    },
 
     // Transportadora
     {

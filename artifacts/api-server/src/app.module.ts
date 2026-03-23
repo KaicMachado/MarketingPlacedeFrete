@@ -12,12 +12,14 @@ import { RatingsModule } from './ratings/ratings.module.js';
 import { NotificationsModule } from './notifications/notifications.module.js';
 import { TransactionsModule } from './transactions/transactions.module.js';
 import { FavoritesModule } from './favorites/favorites.module.js';
+import { FavoriteCarriersModule } from './favorite-carriers/favorite-carriers.module.js';
 
 @Module({
   imports: [
     AuthModule, CargosModule, ProposalsModule, DashboardModule, UploadModule,
     MessagesModule, AssignmentsModule, HealthModule, FreightAnnouncementsModule,
     RatingsModule, NotificationsModule, TransactionsModule, FavoritesModule,
+    FavoriteCarriersModule,
   ],
 })
 export class AppModule {}
