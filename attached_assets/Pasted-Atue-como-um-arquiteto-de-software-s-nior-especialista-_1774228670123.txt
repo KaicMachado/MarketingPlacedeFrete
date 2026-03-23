@@ -1,0 +1,225 @@
+Atue como um arquiteto de software sênior, especialista em marketplaces logísticos e sistemas SaaS escaláveis.
+
+Quero que você projete e desenvolva uma plataforma completa de marketplace de fretes, inspirada no modelo do Fretebras, porém com identidade própria, moderna e otimizada para experiência do usuário.
+
+O sistema deve conectar três tipos de usuários:
+1. Embarcadores (publicam cargas)
+2. Transportadoras (intermediam operações)
+3. Motoristas autônomos (executam os fretes)
+
+---
+
+# 🎯 OBJETIVO
+
+Criar um sistema web robusto, escalável e seguro que permita:
+- Publicação de cargas
+- Busca e filtragem de fretes
+- Negociação entre usuários
+- Fechamento de fretes
+- Avaliação e reputação
+
+---
+
+# 🧱 ARQUITETURA
+
+Utilizar:
+
+Frontend:
+- Next.js + Tailwind CSS
+- Interface moderna estilo startup (tipo Uber / iFood)
+
+Backend:
+- Node.js com NestJS
+- API REST modular
+
+Banco de dados:
+- PostgreSQL (via Supabase)
+
+Infraestrutura:
+- Deploy no Vercel (frontend)
+- Backend no Railway ou Render
+
+---
+
+# 🔐 AUTENTICAÇÃO
+
+- Cadastro/login com e-mail e senha
+- JWT + refresh token
+- Perfis com controle de acesso (RBAC)
+
+Campos:
+- Nome
+- Email
+- Senha
+- Tipo de usuário
+- CPF/CNPJ
+- RNTRC (para motoristas/transportadoras)
+
+---
+
+# 👤 PERFIS
+
+## Embarcador
+- Publicar fretes
+- Receber propostas
+- Escolher motorista/transportadora
+
+## Transportadora
+- Gerenciar fretes
+- Subcontratar motoristas
+- Negociar valores
+
+## Motorista
+- Buscar fretes
+- Filtrar por região
+- Enviar propostas
+
+---
+
+# 🚛 MÓDULO DE CARGAS
+
+Criar sistema de publicação com:
+
+Campos:
+- Título
+- Origem
+- Destino
+- Tipo de carga
+- Peso
+- Valor (ou “a negociar”)
+- Tipo de veículo
+- Data
+
+Funcionalidades:
+- Status (OPEN, NEGOTIATING, CLOSED)
+- Destaque de fretes urgentes
+- Favoritar fretes
+
+---
+
+# 🔎 BUSCA E FILTROS
+
+- Origem/destino
+- Tipo de caminhão
+- Faixa de preço
+- Distância
+- Data
+
+Criar experiência estilo marketplace com:
+- Cards de frete
+- Busca rápida
+- Sugestões inteligentes
+
+---
+
+# 💬 NEGOCIAÇÃO
+
+Implementar:
+
+- Envio de propostas
+- Aceite/rejeição
+- Histórico de propostas
+- Chat em tempo real (WebSocket)
+
+---
+
+# 💰 FINANCEIRO
+
+Preparar sistema para:
+
+- Carteira digital
+- Pagamento via PIX
+- Comissão da plataforma
+- Histórico de transações
+
+---
+
+# ⭐ AVALIAÇÃO
+
+- Nota por frete
+- Comentários
+- Score de reputação
+- Selo “verificado”
+
+---
+
+# 📊 DASHBOARD
+
+Cada usuário deve ter:
+
+- Fretes ativos
+- Fretes finalizados
+- Propostas enviadas/recebidas
+- Indicadores (ganhos, taxa de sucesso)
+
+---
+
+# 🔔 NOTIFICAÇÕES
+
+- Novo frete disponível
+- Nova proposta
+- Proposta aceita
+- Mensagens
+
+---
+
+# 🔒 SEGURANÇA
+
+- Criptografia de dados
+- Proteção antifraude
+- Logs de auditoria
+- Validação de documentos
+
+---
+
+# 🎨 UI/UX (IMPORTANTE)
+
+Criar interface moderna com:
+
+- Sidebar fixa
+- Cards interativos
+- Cores tecnológicas
+- Layout clean
+- Microinterações
+
+Experiência semelhante a:
+- Uber (simples)
+- iFood (rápido)
+- LinkedIn (profissional)
+
+---
+
+# 🚀 DIFERENCIAIS
+
+- Match automático de fretes
+- Sugestão de preço
+- Ranking de usuários
+- Fretes recomendados
+
+---
+
+# 📦 ENTREGAS
+
+Quero que você gere:
+
+1. Arquitetura completa
+2. Banco de dados (SQL ou Prisma)
+3. Backend funcional (NestJS)
+4. Endpoints da API
+5. Frontend com telas principais
+6. Sistema de autenticação
+7. Fluxo completo do usuário
+
+---
+
+# ⚠️ REGRAS
+
+- Código limpo (Clean Code)
+- Escalável
+- Modular
+- Pronto para produção
+
+---
+
+Comece pela arquitetura e modelagem do banco de dados.
+Depois avance para backend e frontend.

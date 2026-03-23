@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { useAuth } from "@/contexts/auth-context";
 import {
@@ -18,12 +18,38 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { motion, AnimatePresence } from "framer-motion";
-import { cn } from "@/lib/utils";
+import { cn, getAuthOptions } from "@/lib/utils";
+
+interface NotifCounts {
+  pendingProposals: number;
+  pendingAssignments: number;
+  pendingInterests: number;
+}
+
+function useNotifCounts(token: string | null) {
+  const [counts, setCounts] = useState<NotifCounts>({ pendingProposals: 0, pendingAssignments: 0, pendingInterests: 0 });
+
+  useEffect(() => {
+    if (!token) return;
+    const fetch_ = () => {
+      fetch("/api/notifications/counts", { headers: getAuthOptions(token).headers })
+        .then(r => r.ok ? r.json() : null)
+        .then(data => { if (data) setCounts(data); })
+        .catch(() => {});
+    };
+    fetch_();
+    const id = setInterval(fetch_, 30000);
+    return () => clearInterval(id);
+  }, [token]);
+
+  return counts;
+}
 
 export function AppLayout({ children }: { children: React.ReactNode }) {
-  const { user, logout } = useAuth();
+  const { user, logout, token } = useAuth();
   const [location] = useLocation();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = React.useState(false);
+  const notif = useNotifCounts(token);
 
   if (!user) return null;
 
@@ -35,16 +61,31 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
     { label: "Minhas Cargas", href: "/my-cargos", icon: FileText, roles: ["embarcador"] },
     { label: "Nova Carga", href: "/cargos/new", icon: PackagePlus, roles: ["embarcador"] },
 
-    // Transportadora: Negociações com embarcadores + Gestão de motoristas
-    { label: "Minhas Propostas", href: "/my-proposals", icon: MessageSquare, roles: ["transportadora"], description: "Chat com embarcadores" },
-    { label: "Motoristas Atribuídos", href: "/my-assignments", icon: ClipboardList, roles: ["transportadora"], description: "Chat com motoristas" },
+    // Transportadora
+    {
+      label: "Minhas Propostas", href: "/my-proposals", icon: MessageSquare, roles: ["transportadora"],
+      description: "Chat com embarcadores",
+      badge: user.role === "transportadora" ? notif.pendingProposals : 0,
+    },
+    {
+      label: "Motoristas Atribuídos", href: "/my-assignments", icon: ClipboardList, roles: ["transportadora"],
+      description: "Chat com motoristas",
+    },
 
-    // Motorista: apenas atribuições recebidas de transportadoras
-    { label: "Minhas Atribuições", href: "/my-assignments", icon: ClipboardList, roles: ["motorista"], description: "Chat com transportadoras" },
+    // Motorista
+    {
+      label: "Minhas Atribuições", href: "/my-assignments", icon: ClipboardList, roles: ["motorista"],
+      description: "Chat com transportadoras",
+      badge: user.role === "motorista" ? notif.pendingAssignments : 0,
+    },
     { label: "Quadro de Fretes", href: "/freight-board", icon: LayoutGrid, roles: ["motorista"], description: "Fretes anunciados pelas transportadoras" },
 
     // Transportadora: portal de anúncios
-    { label: "Anunciar Frete", href: "/my-announcements", icon: Megaphone, roles: ["transportadora"], description: "Portal para motoristas" },
+    {
+      label: "Anunciar Frete", href: "/my-announcements", icon: Megaphone, roles: ["transportadora"],
+      description: "Portal para motoristas",
+      badge: user.role === "transportadora" ? notif.pendingInterests : 0,
+    },
 
     // Todos
     { label: "Meu Perfil", href: "/profile", icon: UserCircle, roles: ["embarcador", "transportadora", "motorista"] },
@@ -55,17 +96,27 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
       {navItems.map((item) => {
         const isActive = location === item.href || (item.href !== "/dashboard" && location.startsWith(item.href));
         const Icon = item.icon;
+        const badge = (item as any).badge as number | undefined;
         return (
           <Link key={`${item.href}-${item.label}`} href={item.href} onClick={onClick}>
             <div className={cn(
-              "flex items-start gap-3 px-4 py-3.5 rounded-xl transition-all duration-200 cursor-pointer font-semibold text-sm",
+              "flex items-start gap-3 px-4 py-3.5 rounded-xl transition-all duration-200 cursor-pointer font-semibold text-sm relative",
               isActive
                 ? "bg-primary text-primary-foreground shadow-lg shadow-primary/20"
                 : "text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground"
             )}>
-              <Icon className={cn("w-5 h-5 mt-0.5 shrink-0", isActive ? "text-primary-foreground" : "text-sidebar-foreground/50")} />
-              <div>
-                <p>{item.label}</p>
+              <div className="relative shrink-0 mt-0.5">
+                <Icon className={cn("w-5 h-5", isActive ? "text-primary-foreground" : "text-sidebar-foreground/50")} />
+                {badge != null && badge > 0 && (
+                  <span className="absolute -top-1.5 -right-1.5 min-w-[16px] h-4 px-1 rounded-full bg-red-500 text-white text-[10px] font-black flex items-center justify-center shadow-sm">
+                    {badge > 9 ? "9+" : badge}
+                  </span>
+                )}
+              </div>
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center justify-between gap-2">
+                  <p>{item.label}</p>
+                </div>
                 {(item as any).description && (
                   <p className={cn("text-xs font-normal mt-0.5", isActive ? "text-primary-foreground/70" : "text-sidebar-foreground/40")}>
                     {(item as any).description}
@@ -81,6 +132,8 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
 
   const roleLabel = user.role === "embarcador" ? "Embarcador" : user.role === "transportadora" ? "Transportadora" : "Motorista";
   const roleColor = user.role === "embarcador" ? "bg-blue-500/20 text-blue-400" : user.role === "transportadora" ? "bg-purple-500/20 text-purple-400" : "bg-emerald-500/20 text-emerald-400";
+
+  const totalBadge = notif.pendingProposals + notif.pendingAssignments + notif.pendingInterests;
 
   return (
     <div className="min-h-screen bg-background flex flex-col md:flex-row">
@@ -127,8 +180,11 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
           </div>
           <span className="font-display font-bold text-xl text-sidebar-foreground">FreteFácil</span>
         </div>
-        <button onClick={() => setIsMobileMenuOpen(true)} className="p-2 -mr-2 text-sidebar-foreground/80 hover:text-sidebar-foreground transition-colors">
+        <button onClick={() => setIsMobileMenuOpen(true)} className="p-2 -mr-2 text-sidebar-foreground/80 hover:text-sidebar-foreground transition-colors relative">
           <Menu className="w-7 h-7" />
+          {totalBadge > 0 && (
+            <span className="absolute top-1 right-1 w-2.5 h-2.5 rounded-full bg-red-500 shadow-sm" />
+          )}
         </button>
       </header>
 

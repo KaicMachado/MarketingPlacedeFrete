@@ -3,13 +3,24 @@ import { useLocation } from "wouter";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { ArrowLeft, ArrowRight, Loader2, Save, PackageSearch, MapPin, DollarSign, AlignLeft, Image, Upload } from "lucide-react";
+import { ArrowLeft, ArrowRight, Loader2, Save, PackageSearch, MapPin, DollarSign, AlignLeft, Image, Upload, Truck, Zap } from "lucide-react";
 import { getAuthOptions } from "@/lib/utils";
 import { useAuth } from "@/contexts/auth-context";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
 import { Link } from "wouter";
+import { cn } from "@/lib/utils";
+
+const VEHICLE_TYPES = [
+  { value: "truck", label: "Caminhão" },
+  { value: "van", label: "Van / Utilitário" },
+  { value: "semi", label: "Carreta / Semi-reboque" },
+  { value: "refrigerated", label: "Refrigerado / Baú" },
+  { value: "flatbed", label: "Prancha / Plataforma" },
+  { value: "tanker", label: "Tanque" },
+  { value: "any", label: "Qualquer veículo" },
+];
 
 const cargoSchema = z.object({
   title: z.string().min(5, "O título deve ser descritivo"),
@@ -17,6 +28,8 @@ const cargoSchema = z.object({
   destination: z.string().min(3, "Destino obrigatório"),
   value: z.coerce.number().min(10, "Valor mínimo inválido"),
   weight: z.coerce.number().min(1, "Peso obrigatório (kg)"),
+  vehicleType: z.string().optional(),
+  isUrgent: z.boolean().optional(),
   description: z.string().optional(),
 });
 
@@ -32,6 +45,8 @@ export default function CreateCargo() {
   const fileRef = useRef<HTMLInputElement>(null);
 
   const form = useForm<CargoForm>({ resolver: zodResolver(cargoSchema) });
+  const watchUrgent = form.watch("isUrgent");
+  const watchVehicle = form.watch("vehicleType");
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -122,15 +137,63 @@ export default function CreateCargo() {
               />
               {form.formState.errors.title && <p className="text-destructive text-sm mt-2 font-medium">{form.formState.errors.title.message}</p>}
             </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <div>
+                <label className="block text-sm font-bold text-foreground mb-2">Peso Bruto Estimado (kg)</label>
+                <input
+                  type="number"
+                  {...form.register("weight")}
+                  className="w-full px-5 py-4 rounded-xl border border-input focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all bg-slate-50 focus:bg-white text-base font-medium placeholder:font-normal"
+                  placeholder="Ex: 12000"
+                />
+                {form.formState.errors.weight && <p className="text-destructive text-sm mt-2 font-medium">{form.formState.errors.weight.message}</p>}
+              </div>
+
+              <div>
+                <label className="block text-sm font-bold text-foreground mb-2 flex items-center gap-2">
+                  <Zap className="w-4 h-4 text-amber-500" />
+                  Urgência
+                </label>
+                <button
+                  type="button"
+                  onClick={() => form.setValue("isUrgent", !watchUrgent)}
+                  className={cn(
+                    "w-full px-5 py-4 rounded-xl border-2 font-bold text-sm transition-all flex items-center gap-3",
+                    watchUrgent
+                      ? "border-amber-400 bg-amber-50 text-amber-700"
+                      : "border-slate-200 bg-slate-50 text-slate-500 hover:border-slate-300"
+                  )}
+                >
+                  <Zap className={cn("w-5 h-5", watchUrgent ? "text-amber-500 fill-amber-500" : "text-slate-300")} />
+                  {watchUrgent ? "Marcado como Urgente" : "Marcar como Urgente"}
+                </button>
+              </div>
+            </div>
+
+            {/* Vehicle type */}
             <div>
-              <label className="block text-sm font-bold text-foreground mb-2">Peso Bruto Estimado (kg)</label>
-              <input
-                type="number"
-                {...form.register("weight")}
-                className="w-full px-5 py-4 rounded-xl border border-input focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all bg-slate-50 focus:bg-white text-base font-medium placeholder:font-normal"
-                placeholder="Ex: 12000"
-              />
-              {form.formState.errors.weight && <p className="text-destructive text-sm mt-2 font-medium">{form.formState.errors.weight.message}</p>}
+              <label className="block text-sm font-bold text-foreground mb-3 flex items-center gap-2">
+                <Truck className="w-4 h-4 text-slate-400" />
+                Tipo de Veículo Necessário
+              </label>
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
+                {VEHICLE_TYPES.map((vt) => (
+                  <button
+                    key={vt.value}
+                    type="button"
+                    onClick={() => form.setValue("vehicleType", vt.value === watchVehicle ? undefined : vt.value)}
+                    className={cn(
+                      "px-3 py-2.5 rounded-xl border text-xs font-bold transition-all",
+                      watchVehicle === vt.value
+                        ? "border-primary bg-primary text-primary-foreground shadow-md"
+                        : "border-slate-200 bg-white text-slate-600 hover:border-primary/40 hover:text-primary"
+                    )}
+                  >
+                    {vt.label}
+                  </button>
+                ))}
+              </div>
             </div>
           </CardContent>
         </Card>
@@ -205,7 +268,7 @@ export default function CreateCargo() {
                 {...form.register("description")}
                 rows={4}
                 className="w-full px-5 py-4 rounded-xl border border-input focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all bg-slate-50 focus:bg-white resize-none text-base"
-                placeholder="Tipo de veículo necessário, horários, cuidados especiais..."
+                placeholder="Cuidados especiais, horários, tipo de embalagem..."
               />
             </div>
           </CardContent>

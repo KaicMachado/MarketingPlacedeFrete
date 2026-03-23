@@ -3,7 +3,7 @@ import { useGetDashboardStats, useGetMyCargos, useGetMyProposals } from "@worksp
 import { getAuthOptions, formatCurrency } from "@/lib/utils";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Package, Truck, CheckCircle2, DollarSign, Clock, ArrowUpRight, TrendingUp, ArrowRight, Plus, Search } from "lucide-react";
+import { Package, Truck, CheckCircle2, DollarSign, Clock, ArrowUpRight, TrendingUp, ArrowRight, Plus, Search, ClipboardList, LayoutGrid, Megaphone, Star } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Link } from "wouter";
 import { Button } from "@/components/ui/button";
@@ -14,6 +14,8 @@ export default function Dashboard() {
   const { user } = useAuth();
   const { data: stats, isLoading } = useGetDashboardStats({ request: getAuthOptions() });
   const isEmbarcador = user?.role === "embarcador";
+  const isMotorista = user?.role === "motorista";
+  const isTransportadora = user?.role === "transportadora";
 
   const { data: myCargos } = useGetMyCargos({ request: getAuthOptions() });
   const { data: myProposals } = useGetMyProposals({ request: getAuthOptions() });
@@ -36,7 +38,44 @@ export default function Dashboard() {
     );
   }
 
-  const statCards = [
+  const statCards = isMotorista ? [
+    {
+      title: "Atribuições Recebidas",
+      value: (stats as any).totalAssignments ?? 0,
+      icon: ClipboardList,
+      color: "text-blue-600",
+      bg: "bg-blue-100/50",
+      href: "/my-assignments",
+      trend: "Ver todas"
+    },
+    {
+      title: "Pendentes de Resposta",
+      value: (stats as any).pendingAssignments ?? 0,
+      icon: Clock,
+      color: "text-amber-500",
+      bg: "bg-amber-100/50",
+      href: "/my-assignments",
+      trend: "Aguardando aceite"
+    },
+    {
+      title: "Atribuições Aceitas",
+      value: (stats as any).acceptedAssignments ?? 0,
+      icon: CheckCircle2,
+      color: "text-emerald-600",
+      bg: "bg-emerald-100/50",
+      href: "/my-assignments",
+      trend: "Trabalhos confirmados"
+    },
+    {
+      title: "Fretes Disponíveis",
+      value: "Ver quadro",
+      icon: LayoutGrid,
+      color: "text-indigo-600",
+      bg: "bg-indigo-100/50",
+      href: "/freight-board",
+      trend: "Portal de anúncios"
+    }
+  ] : [
     {
       title: isEmbarcador ? "Total de Cargas" : "Propostas Enviadas",
       value: isEmbarcador ? stats.totalCargos : stats.totalProposals,
@@ -83,18 +122,31 @@ export default function Dashboard() {
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <h1 className="text-4xl font-display font-bold text-foreground">Olá, {user?.name.split(' ')[0]}!</h1>
-          <p className="text-muted-foreground mt-2 text-lg">Aqui está o resumo das suas atividades no FreteFácil.</p>
+          <p className="text-muted-foreground mt-2 text-lg">
+            {isEmbarcador && "Aqui está o resumo das suas atividades no FreteFácil."}
+            {isTransportadora && "Gerencie suas propostas, motoristas e anúncios."}
+            {isMotorista && "Veja suas atribuições e encontre novos fretes."}
+          </p>
         </div>
-        {isEmbarcador ? (
+        {isEmbarcador && (
           <Link href="/cargos/new">
             <Button size="lg" className="rounded-xl shadow-lg shadow-primary/20">
               Nova Carga <ArrowUpRight className="w-5 h-5 ml-2" />
             </Button>
           </Link>
-        ) : (
+        )}
+        {isTransportadora && (
           <Link href="/cargos">
             <Button size="lg" className="rounded-xl shadow-lg shadow-primary/20">
               Buscar Cargas <ArrowUpRight className="w-5 h-5 ml-2" />
+            </Button>
+          </Link>
+        )}
+        {isMotorista && (
+          <Link href="/freight-board">
+            <Button size="lg" className="rounded-xl shadow-lg shadow-primary/20">
+              <LayoutGrid className="w-5 h-5 mr-2" />
+              Ver Quadro de Fretes
             </Button>
           </Link>
         )}
@@ -132,9 +184,9 @@ export default function Dashboard() {
           <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-primary to-indigo-400 relative" />
           <div className="px-6 py-5 border-b border-border/40 bg-slate-50/80 flex items-center justify-between">
             <h3 className="font-display font-bold text-xl text-foreground">
-              {isEmbarcador ? "Minhas Cargas Recentes" : "Minhas Propostas Recentes"}
+              {isEmbarcador ? "Minhas Cargas Recentes" : isMotorista ? "Últimas Atribuições" : "Minhas Propostas Recentes"}
             </h3>
-            <Link href={isEmbarcador ? "/my-cargos" : "/my-proposals"}>
+            <Link href={isEmbarcador ? "/my-cargos" : isMotorista ? "/my-assignments" : "/my-proposals"}>
               <Button variant="ghost" size="sm" className="text-primary font-bold hover:bg-primary/5 rounded-lg">
                 Ver todas <ArrowRight className="w-4 h-4 ml-1" />
               </Button>
@@ -183,6 +235,24 @@ export default function Dashboard() {
                 ))}
               </div>
             )
+          ) : isMotorista ? (
+            <div className="flex flex-col items-center justify-center py-20 text-center text-slate-400 px-8">
+              <ClipboardList className="w-12 h-12 text-slate-200 mb-4" />
+              <p className="font-semibold text-slate-500 mb-2">Seus fretes atribuídos aparecem aqui.</p>
+              <p className="text-sm text-slate-400 mb-6">Explore o quadro de fretes para novas oportunidades!</p>
+              <div className="flex gap-3">
+                <Link href="/my-assignments">
+                  <Button variant="outline" className="rounded-xl">
+                    <ClipboardList className="w-4 h-4 mr-2" /> Ver Atribuições
+                  </Button>
+                </Link>
+                <Link href="/freight-board">
+                  <Button className="rounded-xl">
+                    <LayoutGrid className="w-4 h-4 mr-2" /> Quadro de Fretes
+                  </Button>
+                </Link>
+              </div>
+            </div>
           ) : (
             recentProposals.length === 0 ? (
               <div className="flex flex-col items-center justify-center py-20 text-center text-slate-400 px-8">
@@ -231,7 +301,7 @@ export default function Dashboard() {
             <h3 className="font-display font-bold text-xl text-foreground">Ações Rápidas</h3>
           </div>
           <div className="p-4 space-y-3">
-            {isEmbarcador ? (
+            {isEmbarcador && (
               <>
                 <Link href="/cargos/new">
                   <div className="flex items-center gap-4 p-4 rounded-2xl bg-primary/5 hover:bg-primary/10 transition-colors cursor-pointer border border-primary/10">
@@ -256,7 +326,9 @@ export default function Dashboard() {
                   </div>
                 </Link>
               </>
-            ) : (
+            )}
+
+            {isTransportadora && (
               <>
                 <Link href="/cargos">
                   <div className="flex items-center gap-4 p-4 rounded-2xl bg-primary/5 hover:bg-primary/10 transition-colors cursor-pointer border border-primary/10">
@@ -280,24 +352,88 @@ export default function Dashboard() {
                     </div>
                   </div>
                 </Link>
+                <Link href="/my-announcements">
+                  <div className="flex items-center gap-4 p-4 rounded-2xl hover:bg-slate-50 transition-colors cursor-pointer border border-slate-100">
+                    <div className="w-10 h-10 rounded-xl bg-purple-50 flex items-center justify-center shrink-0">
+                      <Megaphone className="w-5 h-5 text-purple-600" />
+                    </div>
+                    <div>
+                      <p className="font-bold text-foreground">Portal de Motoristas</p>
+                      <p className="text-xs text-slate-500 mt-0.5">Anuncie fretes para motoristas</p>
+                    </div>
+                  </div>
+                </Link>
+              </>
+            )}
+
+            {isMotorista && (
+              <>
+                <Link href="/freight-board">
+                  <div className="flex items-center gap-4 p-4 rounded-2xl bg-primary/5 hover:bg-primary/10 transition-colors cursor-pointer border border-primary/10">
+                    <div className="w-10 h-10 rounded-xl bg-primary flex items-center justify-center shrink-0">
+                      <LayoutGrid className="w-5 h-5 text-white" />
+                    </div>
+                    <div>
+                      <p className="font-bold text-foreground">Quadro de Fretes</p>
+                      <p className="text-xs text-slate-500 mt-0.5">Fretes anunciados por transportadoras</p>
+                    </div>
+                  </div>
+                </Link>
+                <Link href="/my-assignments">
+                  <div className="flex items-center gap-4 p-4 rounded-2xl hover:bg-slate-50 transition-colors cursor-pointer border border-slate-100">
+                    <div className="w-10 h-10 rounded-xl bg-emerald-50 flex items-center justify-center shrink-0">
+                      <ClipboardList className="w-5 h-5 text-emerald-600" />
+                    </div>
+                    <div>
+                      <p className="font-bold text-foreground">Minhas Atribuições</p>
+                      <p className="text-xs text-slate-500 mt-0.5">Fretes atribuídos a você</p>
+                    </div>
+                  </div>
+                </Link>
+                <Link href="/profile">
+                  <div className="flex items-center gap-4 p-4 rounded-2xl hover:bg-slate-50 transition-colors cursor-pointer border border-slate-100">
+                    <div className="w-10 h-10 rounded-xl bg-amber-50 flex items-center justify-center shrink-0">
+                      <Star className="w-5 h-5 text-amber-500" />
+                    </div>
+                    <div>
+                      <p className="font-bold text-foreground">Meu Perfil & Avaliações</p>
+                      <p className="text-xs text-slate-500 mt-0.5">Documentos e reputação</p>
+                    </div>
+                  </div>
+                </Link>
               </>
             )}
 
             <div className="pt-4 border-t border-slate-100">
               <p className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3">Resumo</p>
               <div className="space-y-2">
-                <div className="flex justify-between items-center text-sm">
-                  <span className="text-slate-500">{isEmbarcador ? "Cargas ativas" : "Lances enviados"}</span>
-                  <span className="font-bold text-foreground">{isEmbarcador ? stats.openCargos : stats.totalProposals}</span>
-                </div>
-                <div className="flex justify-between items-center text-sm">
-                  <span className="text-slate-500">{isEmbarcador ? "Aguardando proposta" : "Lances aceitos"}</span>
-                  <span className="font-bold text-foreground">{isEmbarcador ? stats.openCargos : stats.acceptedProposals}</span>
-                </div>
-                <div className="flex justify-between items-center text-sm">
-                  <span className="text-slate-500">Total movimentado</span>
-                  <span className="font-bold text-emerald-600">{formatCurrency(stats.totalValue)}</span>
-                </div>
+                {isMotorista ? (
+                  <>
+                    <div className="flex justify-between items-center text-sm">
+                      <span className="text-slate-500">Atribuições totais</span>
+                      <span className="font-bold text-foreground">{(stats as any).totalAssignments ?? 0}</span>
+                    </div>
+                    <div className="flex justify-between items-center text-sm">
+                      <span className="text-slate-500">Pendentes</span>
+                      <span className="font-bold text-foreground">{(stats as any).pendingAssignments ?? 0}</span>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="flex justify-between items-center text-sm">
+                      <span className="text-slate-500">{isEmbarcador ? "Cargas ativas" : "Lances enviados"}</span>
+                      <span className="font-bold text-foreground">{isEmbarcador ? stats.openCargos : stats.totalProposals}</span>
+                    </div>
+                    <div className="flex justify-between items-center text-sm">
+                      <span className="text-slate-500">{isEmbarcador ? "Aguardando proposta" : "Lances aceitos"}</span>
+                      <span className="font-bold text-foreground">{isEmbarcador ? stats.openCargos : stats.acceptedProposals}</span>
+                    </div>
+                    <div className="flex justify-between items-center text-sm">
+                      <span className="text-slate-500">Total movimentado</span>
+                      <span className="font-bold text-emerald-600">{formatCurrency(stats.totalValue)}</span>
+                    </div>
+                  </>
+                )}
               </div>
             </div>
           </div>

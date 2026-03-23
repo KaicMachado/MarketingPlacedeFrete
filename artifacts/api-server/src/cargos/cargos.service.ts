@@ -2,6 +2,7 @@ import {
   Injectable,
   NotFoundException,
   BadRequestException,
+  ForbiddenException,
 } from '@nestjs/common';
 import { db } from '@workspace/db';
 import { cargosTable, proposalsTable, usersTable } from '@workspace/db/schema';
@@ -15,6 +16,9 @@ interface CreateCargoDto {
   destination: string;
   weight: number;
   value: number;
+  vehicleType?: string;
+  isUrgent?: boolean;
+  imageUrl?: string;
 }
 
 @Injectable()
@@ -37,6 +41,9 @@ export class CargosService {
       destination: dto.destination.trim(),
       weight: Number(dto.weight),
       value: Number(dto.value),
+      vehicleType: dto.vehicleType ?? null,
+      isUrgent: dto.isUrgent ? 1 : 0,
+      imageUrl: dto.imageUrl ?? null,
       status: 'open',
       proposalCount: 0,
     }).returning();
@@ -57,6 +64,20 @@ export class CargosService {
     return db.select().from(cargosTable)
       .where(eq(cargosTable.shipperId, userId))
       .orderBy(desc(cargosTable.createdAt));
+  }
+
+  async deliverCargo(id: string, userId: string) {
+    const [cargo] = await db.select().from(cargosTable)
+      .where(eq(cargosTable.id, id)).limit(1);
+    if (!cargo) throw new NotFoundException('Carga não encontrada');
+    if (cargo.shipperId !== userId) throw new ForbiddenException('Apenas o embarcador pode finalizar a carga');
+    if (cargo.status !== 'assigned') throw new BadRequestException('Apenas cargas alocadas podem ser finalizadas');
+
+    const [updated] = await db.update(cargosTable)
+      .set({ status: 'delivered' })
+      .where(eq(cargosTable.id, id))
+      .returning();
+    return updated;
   }
 
   async getCargo(id: string) {

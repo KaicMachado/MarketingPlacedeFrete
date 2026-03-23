@@ -8,8 +8,10 @@ import { MessagesModule } from './messages/messages.module.js';
 import { AssignmentsModule } from './assignments/assignments.module.js';
 import { HealthModule } from './health/health.module.js';
 import { FreightAnnouncementsModule } from './freight-announcements/freight-announcements.module.js';
+import { RatingsModule } from './ratings/ratings.module.js';
+import { NotificationsModule } from './notifications/notifications.module.js';
 
 @Module({
-  imports: [AuthModule, CargosModule, ProposalsModule, DashboardModule, UploadModule, MessagesModule, AssignmentsModule, HealthModule, FreightAnnouncementsModule],
+  imports: [AuthModule, CargosModule, ProposalsModule, DashboardModule, UploadModule, MessagesModule, AssignmentsModule, HealthModule, FreightAnnouncementsModule, RatingsModule, NotificationsModule],
 })
 export class AppModule {}

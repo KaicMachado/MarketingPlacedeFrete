@@ -2,6 +2,7 @@ import {
   Controller,
   Get,
   Post,
+  Patch,
   Param,
   Body,
   Query,
@@ -37,6 +38,13 @@ export class CargosController {
   @HttpCode(HttpStatus.CREATED)
   createCargo(@Body() body: any, @Request() req: any) {
     return this.cargosService.createCargo(body, req.user.id);
+  }
+
+  @Patch(':id/deliver')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('embarcador')
+  deliverCargo(@Param('id') id: string, @Request() req: any) {
+    return this.cargosService.deliverCargo(id, req.user.id);
   }
 
   @Get(':id')

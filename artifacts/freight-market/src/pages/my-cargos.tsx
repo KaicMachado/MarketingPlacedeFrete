@@ -1,15 +1,55 @@
+import { useState } from "react";
 import { Link } from "wouter";
-import { useGetMyCargos } from "@workspace/api-client-react";
+import { useGetMyCargos, useGetCargo } from "@workspace/api-client-react";
 import { getAuthOptions, formatCurrency } from "@/lib/utils";
+import { useAuth } from "@/contexts/auth-context";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Plus, PackageOpen, Loader2, ArrowRight, Eye } from "lucide-react";
+import { Plus, PackageOpen, Loader2, ArrowRight, Eye, CheckCircle2, Star } from "lucide-react";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
+import { useToast } from "@/hooks/use-toast";
+import { RatingModal } from "@/components/ui/rating-modal";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 
 export default function MyCargos() {
-  const { data: cargos, isLoading } = useGetMyCargos({ request: getAuthOptions() });
+  const { token } = useAuth();
+  const { toast } = useToast();
+  const { data: cargos, isLoading, refetch } = useGetMyCargos({ request: getAuthOptions() });
+  const [delivering, setDelivering] = useState<string | null>(null);
+  const [confirmDeliverCargo, setConfirmDeliverCargo] = useState<any | null>(null);
+  const [ratingCargo, setRatingCargo] = useState<any | null>(null);
+  const [ratingTargetId, setRatingTargetId] = useState<string>("");
+  const [ratingTargetName, setRatingTargetName] = useState<string>("");
+
+  const handleDeliver = async (cargoId: string) => {
+    setDelivering(cargoId);
+    try {
+      const res = await fetch(`/api/cargos/${cargoId}/deliver`, {
+        method: "PATCH",
+        headers: getAuthOptions(token).headers,
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.message ?? "Erro ao finalizar");
+      }
+      toast({ title: "Frete finalizado!", description: "A carga foi marcada como entregue." });
+      setConfirmDeliverCargo(null);
+
+      const cargo = cargos?.find(c => c.id === cargoId);
+      if (cargo) {
+        setRatingCargo(cargo);
+        setRatingTargetId("");
+        setRatingTargetName("transportadora");
+      }
+      refetch();
+    } catch (err: any) {
+      toast({ title: "Erro", description: err.message, variant: "destructive" });
+    } finally {
+      setDelivering(null);
+    }
+  };
 
   if (isLoading) return (
     <div className="h-[60vh] flex flex-col items-center justify-center gap-4">
@@ -59,7 +99,7 @@ export default function MyCargos() {
                   <th className="px-6 py-5">Valor Ofertado</th>
                   <th className="px-6 py-5">Interessados</th>
                   <th className="px-6 py-5">Data</th>
-                  <th className="px-6 py-5 rounded-tr-3xl"></th>
+                  <th className="px-6 py-5 rounded-tr-3xl text-right">Ações</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -94,12 +134,40 @@ export default function MyCargos() {
                       {format(new Date(cargo.createdAt), "dd MMM, yyyy", { locale: ptBR })}
                     </td>
                     <td className="px-6 py-5 whitespace-nowrap text-right">
-                      <Link href={`/cargos/${cargo.id}`}>
-                        <Button variant="outline" size="sm" className="rounded-lg font-bold border-slate-200 text-slate-600 hover:text-primary hover:border-primary/30 hover:bg-primary/5 transition-all opacity-0 group-hover:opacity-100 focus:opacity-100">
-                          <Eye className="w-4 h-4 mr-1.5" />
-                          Detalhes
-                        </Button>
-                      </Link>
+                      <div className="flex items-center justify-end gap-2 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+                        {cargo.status === "assigned" && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="rounded-lg font-bold border-emerald-200 text-emerald-700 hover:bg-emerald-50 hover:border-emerald-400 transition-all"
+                            onClick={() => setConfirmDeliverCargo(cargo)}
+                          >
+                            <CheckCircle2 className="w-4 h-4 mr-1.5" />
+                            Finalizar
+                          </Button>
+                        )}
+                        {cargo.status === "delivered" && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="rounded-lg font-bold border-amber-200 text-amber-700 hover:bg-amber-50 hover:border-amber-400"
+                            onClick={() => {
+                              setRatingCargo(cargo);
+                              setRatingTargetId("");
+                              setRatingTargetName("transportadora parceira");
+                            }}
+                          >
+                            <Star className="w-4 h-4 mr-1.5" />
+                            Avaliar
+                          </Button>
+                        )}
+                        <Link href={`/cargos/${cargo.id}`}>
+                          <Button variant="outline" size="sm" className="rounded-lg font-bold border-slate-200 text-slate-600 hover:text-primary hover:border-primary/30 hover:bg-primary/5 transition-all">
+                            <Eye className="w-4 h-4 mr-1.5" />
+                            Detalhes
+                          </Button>
+                        </Link>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -107,6 +175,45 @@ export default function MyCargos() {
             </table>
           </div>
         </Card>
+      )}
+
+      {/* Confirm Deliver Dialog */}
+      <Dialog open={!!confirmDeliverCargo} onOpenChange={(o) => !o && setConfirmDeliverCargo(null)}>
+        <DialogContent className="sm:max-w-[420px] rounded-3xl">
+          <DialogHeader>
+            <DialogTitle className="text-xl font-display font-bold flex items-center gap-2">
+              <CheckCircle2 className="w-6 h-6 text-emerald-500" />
+              Confirmar Entrega
+            </DialogTitle>
+            <DialogDescription className="text-base mt-2">
+              Tem certeza que deseja marcar a carga <strong>"{confirmDeliverCargo?.title}"</strong> como entregue? Esta ação não pode ser desfeita.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-3 sm:gap-0 pt-4">
+            <Button variant="outline" className="rounded-xl" onClick={() => setConfirmDeliverCargo(null)}>Cancelar</Button>
+            <Button
+              className="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white shadow-lg"
+              disabled={delivering === confirmDeliverCargo?.id}
+              onClick={() => confirmDeliverCargo && handleDeliver(confirmDeliverCargo.id)}
+            >
+              {delivering === confirmDeliverCargo?.id ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <CheckCircle2 className="w-4 h-4 mr-2" />}
+              Confirmar Entrega
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Rating Modal */}
+      {ratingCargo && (
+        <RatingModal
+          open={!!ratingCargo}
+          onClose={() => setRatingCargo(null)}
+          cargoId={ratingCargo.id}
+          cargoTitle={ratingCargo.title}
+          toUserId={ratingTargetId || "placeholder"}
+          toUserName={ratingTargetName}
+          onSuccess={() => refetch()}
+        />
       )}
     </div>
   );
