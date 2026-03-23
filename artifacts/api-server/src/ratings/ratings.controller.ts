@@ -36,4 +36,10 @@ export class RatingsController {
   hasRated(@Param('cargoId') cargoId: string, @Request() req: any) {
     return this.ratingsService.hasRated(cargoId, req.user.id);
   }
+
+  @Get('user/:userId/trust-score')
+  @UseGuards(JwtAuthGuard)
+  getTrustScore(@Param('userId') userId: string) {
+    return this.ratingsService.getTrustScore(userId);
+  }
 }

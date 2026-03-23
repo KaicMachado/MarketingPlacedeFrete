@@ -21,6 +21,7 @@ import MyAnnouncements from "@/pages/my-announcements";
 import Profile from "@/pages/profile";
 import MyFavorites from "@/pages/my-favorites";
 import Transactions from "@/pages/transactions";
+import TrustScore from "@/pages/trust-score";
 import NotFound from "@/pages/not-found";
 
 const queryClient = new QueryClient({
@@ -71,6 +72,7 @@ function Router() {
       <Route path="/profile"><ProtectedRoute component={Profile} /></Route>
       <Route path="/my-favorites"><ProtectedRoute component={MyFavorites} /></Route>
       <Route path="/transactions"><ProtectedRoute component={Transactions} /></Route>
+      <Route path="/trust-score"><ProtectedRoute component={TrustScore} /></Route>
 
       <Route><ProtectedRoute component={NotFound} /></Route>
     </Switch>
