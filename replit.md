@@ -143,6 +143,17 @@ constructor(private jwtService: JwtService) {}
 - `GET /api/transactions/:id` — Detalhes de uma transação
 - `PATCH /api/transactions/:id/status` — Atualizar status (pending/paid/failed/refunded)
 
+### Pagamentos & Comissão
+- **Taxa da plataforma:** 7% sobre o valor de cada frete
+- **Fluxo automático:** ao aceitar proposta → `freight_payment` pendente criado automaticamente com chave PIX gerada
+- **Tipos de transação:** `freight_payment` (cobrança principal) | `commission` (parte da plataforma) | `payout` (repasse líquido para transportadora)
+- `POST /api/transactions/:id/confirm-pix` — Embarcador confirma pagamento PIX → plataforma retém 7%, cria `commission` + `payout` automáticos
+- `GET /api/transactions/stats` — Estatísticas do usuário (totalPaid, totalReceived, totalCommission, pendingAmount, pending, total)
+- `GET /api/transactions/platform-stats` — Totais globais da plataforma (totalCommission, totalVolume, totalPayouts)
+- `POST /api/transactions` — Criar transação manual
+- `GET /api/transactions` — Histórico filtrado por tipo (freight_payment + payout do usuário)
+- `GET /api/transactions/:id` — Detalhes de uma transação
+
 ### WebSocket — Chat em Tempo Real
 - **Path**: `/api/socket.io` (roteado pelo proxy do Replit para o API server)
 - **Auth**: JWT enviado em `socket.auth.token` na conexão

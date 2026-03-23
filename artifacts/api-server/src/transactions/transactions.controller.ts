@@ -13,16 +13,29 @@ export class TransactionsController {
     return this.transactionsService.createTransaction(body, req.user.id);
   }
 
+  @Get('stats')
+  @UseGuards(JwtAuthGuard)
+  getStats(@Request() req: any) {
+    return this.transactionsService.getStats(req.user.id);
+  }
+
+  @Get('platform-stats')
+  @UseGuards(JwtAuthGuard)
+  getPlatformStats() {
+    return this.transactionsService.getPlatformStats();
+  }
+
   @Get()
   @UseGuards(JwtAuthGuard)
   getMyTransactions(@Request() req: any) {
     return this.transactionsService.getMyTransactions(req.user.id);
   }
 
-  @Get('stats')
+  @Post(':id/confirm-pix')
   @UseGuards(JwtAuthGuard)
-  getStats(@Request() req: any) {
-    return this.transactionsService.getStats(req.user.id);
+  @HttpCode(HttpStatus.OK)
+  confirmPix(@Param('id') id: string, @Request() req: any) {
+    return this.transactionsService.confirmPixPayment(id, req.user.id);
   }
 
   @Get(':id')

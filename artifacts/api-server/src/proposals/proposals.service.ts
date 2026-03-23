@@ -3,11 +3,13 @@ import {
   NotFoundException,
   ForbiddenException,
   BadRequestException,
+  Inject,
 } from '@nestjs/common';
 import { db } from '@workspace/db';
 import { proposalsTable, cargosTable, usersTable } from '@workspace/db/schema';
 import { eq, desc, sql } from 'drizzle-orm';
 import { randomUUID } from 'crypto';
+import { TransactionsService } from '../transactions/transactions.service.js';
 
 interface CreateProposalDto {
   cargoId: string;
@@ -17,12 +19,13 @@ interface CreateProposalDto {
 
 @Injectable()
 export class ProposalsService {
+  constructor(@Inject(TransactionsService) private transactionsService: TransactionsService) {}
+
   async createProposal(dto: CreateProposalDto, userId: string) {
     if (!dto.cargoId || dto.value == null) {
       throw new BadRequestException('Campos obrigatórios: cargoId, value');
     }
 
-    // Apenas transportadoras podem submeter propostas para embarcadores
     const [user] = await db.select().from(usersTable).where(eq(usersTable.id, userId)).limit(1);
     if (!user || user.role !== 'transportadora') {
       throw new ForbiddenException('Apenas transportadoras podem enviar propostas a embarcadores. Motoristas recebem atribuições das transportadoras.');
@@ -112,6 +115,20 @@ export class ProposalsService {
     await db.update(cargosTable)
       .set({ status: 'assigned' })
       .where(eq(cargosTable.id, proposal.cargoId));
+
+    // Gerar cobrança de pagamento automaticamente (7% de comissão da plataforma)
+    try {
+      await this.transactionsService.createFreightPayment({
+        cargoId: proposal.cargoId,
+        amount: proposal.value,
+        payerId: userId,           // embarcador paga
+        receiverId: proposal.userId, // transportadora recebe
+        cargoTitle: cargo?.title,
+      });
+    } catch (err) {
+      // Não falha a aceitação se o pagamento falhar — apenas loga
+      console.error('[ProposalsService] Erro ao criar cobrança de frete:', err);
+    }
 
     return {
       id: updated.id,
