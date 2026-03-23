@@ -3,11 +3,13 @@ import {
   NotFoundException,
   ForbiddenException,
   BadRequestException,
+  Inject,
 } from '@nestjs/common';
 import { db } from '@workspace/db';
 import { transactionsTable, usersTable, cargosTable } from '@workspace/db/schema';
 import { eq, or, desc, and, sql } from 'drizzle-orm';
 import { randomUUID } from 'crypto';
+import { NotificationsService } from '../notifications/notifications.service.js';
 
 const PLATFORM_FEE_RATE = 0.07; // 7% de comissão da plataforma
 
@@ -15,8 +17,13 @@ function generatePixKey(txId: string): string {
   return `pix.frete+${txId.slice(0, 8)}@fretemkt.com.br`;
 }
 
+function fmt(value: number) {
+  return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(value);
+}
+
 @Injectable()
 export class TransactionsService {
+  constructor(@Inject(NotificationsService) private notificationsService: NotificationsService) {}
 
   // Criado automaticamente quando uma proposta é aceita pelo embarcador
   async createFreightPayment(opts: {
@@ -96,6 +103,14 @@ export class TransactionsService {
       pixKey: null,
       description: `Repasse líquido — ${tx.description ?? 'frete'}`,
     });
+
+    // Notificar a transportadora que o pagamento foi recebido
+    this.notificationsService.create(
+      tx.receiverId,
+      `Pagamento recebido! ${fmt(tx.netAmount)} creditados na sua carteira — ${tx.description ?? 'frete'}. Comissão da plataforma: ${fmt(tx.commission)}.`,
+      'cargo',
+      '/transactions',
+    ).catch(() => {});
 
     return updated;
   }

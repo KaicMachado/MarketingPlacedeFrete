@@ -10,6 +10,7 @@ import { proposalsTable, cargosTable, usersTable } from '@workspace/db/schema';
 import { eq, desc, sql } from 'drizzle-orm';
 import { randomUUID } from 'crypto';
 import { TransactionsService } from '../transactions/transactions.service.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 
 interface CreateProposalDto {
   cargoId: string;
@@ -17,9 +18,16 @@ interface CreateProposalDto {
   message?: string;
 }
 
+function fmt(value: number) {
+  return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(value);
+}
+
 @Injectable()
 export class ProposalsService {
-  constructor(@Inject(TransactionsService) private transactionsService: TransactionsService) {}
+  constructor(
+    @Inject(TransactionsService) private transactionsService: TransactionsService,
+    @Inject(NotificationsService) private notificationsService: NotificationsService,
+  ) {}
 
   async createProposal(dto: CreateProposalDto, userId: string) {
     if (!dto.cargoId || dto.value == null) {
@@ -50,6 +58,14 @@ export class ProposalsService {
     await db.update(cargosTable)
       .set({ proposalCount: sql`${cargosTable.proposalCount} + 1` })
       .where(eq(cargosTable.id, dto.cargoId));
+
+    // Notificar o embarcador sobre a nova proposta
+    this.notificationsService.create(
+      cargo.shipperId,
+      `Nova proposta de ${fmt(dto.value)} para "${cargo.title}" — ${user.company ?? user.name}`,
+      'proposal',
+      '/cargos',
+    ).catch(() => {});
 
     return {
       id: proposal.id,
@@ -116,17 +132,24 @@ export class ProposalsService {
       .set({ status: 'assigned' })
       .where(eq(cargosTable.id, proposal.cargoId));
 
+    // Notificar a transportadora de que a proposta foi aceita
+    this.notificationsService.create(
+      proposal.userId,
+      `Proposta aceita! Você ganhou o frete "${cargo?.title ?? 'Carga'}" por ${fmt(proposal.value)}. Realize o pagamento via PIX.`,
+      'proposal',
+      '/transactions',
+    ).catch(() => {});
+
     // Gerar cobrança de pagamento automaticamente (7% de comissão da plataforma)
     try {
       await this.transactionsService.createFreightPayment({
         cargoId: proposal.cargoId,
         amount: proposal.value,
-        payerId: userId,           // embarcador paga
-        receiverId: proposal.userId, // transportadora recebe
+        payerId: userId,
+        receiverId: proposal.userId,
         cargoTitle: cargo?.title,
       });
     } catch (err) {
-      // Não falha a aceitação se o pagamento falhar — apenas loga
       console.error('[ProposalsService] Erro ao criar cobrança de frete:', err);
     }
 

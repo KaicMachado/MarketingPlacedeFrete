@@ -7,5 +7,6 @@ import { AuthModule } from '../auth/auth.module.js';
   imports: [AuthModule],
   providers: [NotificationsService],
   controllers: [NotificationsController],
+  exports: [NotificationsService],
 })
 export class NotificationsModule {}

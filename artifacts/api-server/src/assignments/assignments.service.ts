@@ -3,11 +3,13 @@ import {
   ForbiddenException,
   NotFoundException,
   BadRequestException,
+  Inject,
 } from '@nestjs/common';
 import { db } from '@workspace/db';
 import { assignmentsTable, usersTable, cargosTable } from '@workspace/db/schema';
 import { eq, desc } from 'drizzle-orm';
 import { randomUUID } from 'crypto';
+import { NotificationsService } from '../notifications/notifications.service.js';
 
 interface CreateAssignmentDto {
   cargoId: string;
@@ -19,8 +21,10 @@ interface CreateAssignmentDto {
 
 @Injectable()
 export class AssignmentsService {
+  constructor(@Inject(NotificationsService) private notificationsService: NotificationsService) {}
+
   async create(dto: CreateAssignmentDto, transportadoraId: string) {
-    const [caller] = await db.select({ role: usersTable.role })
+    const [caller] = await db.select({ role: usersTable.role, name: usersTable.name, company: usersTable.company })
       .from(usersTable).where(eq(usersTable.id, transportadoraId)).limit(1);
 
     if (!caller || caller.role !== 'transportadora') {
@@ -34,6 +38,9 @@ export class AssignmentsService {
       throw new BadRequestException('Usuário selecionado não é um motorista');
     }
 
+    const [cargo] = await db.select({ title: cargosTable.title })
+      .from(cargosTable).where(eq(cargosTable.id, dto.cargoId)).limit(1);
+
     const [assignment] = await db.insert(assignmentsTable).values({
       id: randomUUID(),
       cargoId: dto.cargoId,
@@ -44,6 +51,14 @@ export class AssignmentsService {
       message: dto.message ?? null,
       status: 'pending',
     }).returning();
+
+    // Notificar motorista sobre a nova oferta
+    this.notificationsService.create(
+      dto.motoristaId,
+      `Nova oferta de serviço: "${cargo?.title ?? 'Frete'}" — ${caller.company ?? caller.name}. Aceite ou recuse em Minhas Atribuições.`,
+      'assignment',
+      '/assignments',
+    ).catch(() => {});
 
     return assignment;
   }
@@ -88,7 +103,6 @@ export class AssignmentsService {
     }
 
     if (user.role === 'transportadora') {
-      // Buscar atribuições desta transportadora com dados do motorista
       const assignRows = await db
         .select({ assignment: assignmentsTable, cargo: cargosTable })
         .from(assignmentsTable)
@@ -159,6 +173,31 @@ export class AssignmentsService {
       .set({ status })
       .where(eq(assignmentsTable.id, assignmentId))
       .returning();
+
+    // Buscar dados para notificação
+    const [cargo] = await db.select({ title: cargosTable.title })
+      .from(cargosTable).where(eq(cargosTable.id, assignment.cargoId)).limit(1);
+    const [motorista] = await db.select({ name: usersTable.name })
+      .from(usersTable).where(eq(usersTable.id, userId)).limit(1);
+
+    const cargoTitle = cargo?.title ?? 'Frete';
+    const motoristaName = motorista?.name ?? 'O motorista';
+
+    if (status === 'accepted') {
+      this.notificationsService.create(
+        assignment.transportadoraId,
+        `${motoristaName} aceitou a oferta para "${cargoTitle}". Inicie o chat para combinar os detalhes.`,
+        'assignment',
+        '/assignments',
+      ).catch(() => {});
+    } else {
+      this.notificationsService.create(
+        assignment.transportadoraId,
+        `${motoristaName} recusou a oferta para "${cargoTitle}". Você pode oferecer para outro motorista.`,
+        'assignment',
+        '/assignments',
+      ).catch(() => {});
+    }
 
     return updated;
   }

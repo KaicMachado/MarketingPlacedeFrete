@@ -4,6 +4,7 @@ import {
   NotFoundException,
   BadRequestException,
   ConflictException,
+  Inject,
 } from '@nestjs/common';
 import { db } from '@workspace/db';
 import {
@@ -14,6 +15,7 @@ import {
 } from '@workspace/db/schema';
 import { eq, desc, and } from 'drizzle-orm';
 import { randomUUID } from 'crypto';
+import { NotificationsService } from '../notifications/notifications.service.js';
 
 interface CreateAnnouncementDto {
   proposalId: string;
@@ -28,6 +30,8 @@ interface CreateAnnouncementDto {
 
 @Injectable()
 export class FreightAnnouncementsService {
+  constructor(@Inject(NotificationsService) private notificationsService: NotificationsService) {}
+
   async create(dto: CreateAnnouncementDto, userId: string) {
     const [user] = await db.select().from(usersTable).where(eq(usersTable.id, userId)).limit(1);
     if (!user || user.role !== 'transportadora') {
@@ -125,6 +129,14 @@ export class FreightAnnouncementsService {
       transportadoraId: ann.transportadoraId,
       status: 'pending',
     }).returning();
+
+    // Notificar a transportadora sobre o novo interesse
+    this.notificationsService.create(
+      ann.transportadoraId,
+      `${user.name} demonstrou interesse no seu frete ${ann.origin} → ${ann.destination}. Acesse Meus Anúncios para conversar.`,
+      'interest',
+      '/freight-announcements',
+    ).catch(() => {});
 
     return interest;
   }
