@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { useAuth } from "@/contexts/auth-context";
 import {
@@ -15,41 +15,46 @@ import {
   UserCircle,
   Megaphone,
   LayoutGrid,
+  Heart,
+  Wallet,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { motion, AnimatePresence } from "framer-motion";
 import { cn, getAuthOptions } from "@/lib/utils";
+import { NotificationsPanel } from "@/components/notifications-panel";
 
 interface NotifCounts {
   pendingProposals: number;
   pendingAssignments: number;
   pendingInterests: number;
+  unread: number;
 }
 
 function useNotifCounts(token: string | null) {
-  const [counts, setCounts] = useState<NotifCounts>({ pendingProposals: 0, pendingAssignments: 0, pendingInterests: 0 });
+  const [counts, setCounts] = useState<NotifCounts>({ pendingProposals: 0, pendingAssignments: 0, pendingInterests: 0, unread: 0 });
 
-  useEffect(() => {
+  const fetchCounts = useCallback(() => {
     if (!token) return;
-    const fetch_ = () => {
-      fetch("/api/notifications/counts", { headers: getAuthOptions(token).headers })
-        .then(r => r.ok ? r.json() : null)
-        .then(data => { if (data) setCounts(data); })
-        .catch(() => {});
-    };
-    fetch_();
-    const id = setInterval(fetch_, 30000);
-    return () => clearInterval(id);
+    fetch("/api/notifications/counts", { headers: getAuthOptions(token).headers })
+      .then(r => r.ok ? r.json() : null)
+      .then(data => { if (data) setCounts(data); })
+      .catch(() => {});
   }, [token]);
 
-  return counts;
+  useEffect(() => {
+    fetchCounts();
+    const id = setInterval(fetchCounts, 30000);
+    return () => clearInterval(id);
+  }, [fetchCounts]);
+
+  return { counts, refresh: fetchCounts };
 }
 
 export function AppLayout({ children }: { children: React.ReactNode }) {
   const { user, logout, token } = useAuth();
   const [location] = useLocation();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = React.useState(false);
-  const notif = useNotifCounts(token);
+  const { counts: notif, refresh: refreshCounts } = useNotifCounts(token);
 
   if (!user) return null;
 
@@ -88,6 +93,8 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
     },
 
     // Todos
+    { label: "Favoritos", href: "/my-favorites", icon: Heart, roles: ["transportadora", "motorista"] },
+    { label: "Carteira", href: "/transactions", icon: Wallet, roles: ["embarcador", "transportadora", "motorista"] },
     { label: "Meu Perfil", href: "/profile", icon: UserCircle, roles: ["embarcador", "transportadora", "motorista"] },
   ].filter(item => item.roles.includes(user.role));
 
@@ -106,7 +113,11 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
                 : "text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground"
             )}>
               <div className="relative shrink-0 mt-0.5">
-                <Icon className={cn("w-5 h-5", isActive ? "text-primary-foreground" : "text-sidebar-foreground/50")} />
+                <Icon className={cn(
+                  "w-5 h-5",
+                  isActive ? "text-primary-foreground" : "text-sidebar-foreground/50",
+                  item.href === "/my-favorites" && !isActive ? "text-red-400" : ""
+                )} />
                 {badge != null && badge > 0 && (
                   <span className="absolute -top-1.5 -right-1.5 min-w-[16px] h-4 px-1 rounded-full bg-red-500 text-white text-[10px] font-black flex items-center justify-center shadow-sm">
                     {badge > 9 ? "9+" : badge}
@@ -133,17 +144,20 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
   const roleLabel = user.role === "embarcador" ? "Embarcador" : user.role === "transportadora" ? "Transportadora" : "Motorista";
   const roleColor = user.role === "embarcador" ? "bg-blue-500/20 text-blue-400" : user.role === "transportadora" ? "bg-purple-500/20 text-purple-400" : "bg-emerald-500/20 text-emerald-400";
 
-  const totalBadge = notif.pendingProposals + notif.pendingAssignments + notif.pendingInterests;
+  const totalBadge = notif.pendingProposals + notif.pendingAssignments + notif.pendingInterests + notif.unread;
 
   return (
     <div className="min-h-screen bg-background flex flex-col md:flex-row">
       {/* Desktop Sidebar */}
       <aside className="hidden md:flex flex-col w-72 bg-sidebar border-r border-sidebar-border h-screen sticky top-0 z-40">
-        <div className="p-8 flex items-center gap-4 border-b border-sidebar-border/50">
-          <div className="w-12 h-12 rounded-xl bg-primary flex items-center justify-center shadow-lg shadow-primary/30">
-            <Truck className="w-7 h-7 text-primary-foreground" />
+        <div className="p-8 flex items-center justify-between border-b border-sidebar-border/50">
+          <div className="flex items-center gap-4">
+            <div className="w-12 h-12 rounded-xl bg-primary flex items-center justify-center shadow-lg shadow-primary/30">
+              <Truck className="w-7 h-7 text-primary-foreground" />
+            </div>
+            <span className="font-display font-bold text-2xl tracking-tight text-sidebar-foreground">FreteFácil</span>
           </div>
-          <span className="font-display font-bold text-2xl tracking-tight text-sidebar-foreground">FreteFácil</span>
+          <NotificationsPanel unreadCount={notif.unread} onCountChange={refreshCounts} />
         </div>
 
         <div className="flex-1 py-8 px-4 space-y-2 overflow-y-auto">
@@ -180,12 +194,15 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
           </div>
           <span className="font-display font-bold text-xl text-sidebar-foreground">FreteFácil</span>
         </div>
-        <button onClick={() => setIsMobileMenuOpen(true)} className="p-2 -mr-2 text-sidebar-foreground/80 hover:text-sidebar-foreground transition-colors relative">
-          <Menu className="w-7 h-7" />
-          {totalBadge > 0 && (
-            <span className="absolute top-1 right-1 w-2.5 h-2.5 rounded-full bg-red-500 shadow-sm" />
-          )}
-        </button>
+        <div className="flex items-center gap-2">
+          <NotificationsPanel unreadCount={notif.unread} onCountChange={refreshCounts} />
+          <button onClick={() => setIsMobileMenuOpen(true)} className="p-2 -mr-2 text-sidebar-foreground/80 hover:text-sidebar-foreground transition-colors relative">
+            <Menu className="w-7 h-7" />
+            {(totalBadge - notif.unread) > 0 && (
+              <span className="absolute top-1 right-1 w-2.5 h-2.5 rounded-full bg-red-500 shadow-sm" />
+            )}
+          </button>
+        </div>
       </header>
 
       {/* Mobile Menu Overlay */}

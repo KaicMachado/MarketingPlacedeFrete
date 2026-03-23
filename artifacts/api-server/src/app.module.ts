@@ -10,8 +10,14 @@ import { HealthModule } from './health/health.module.js';
 import { FreightAnnouncementsModule } from './freight-announcements/freight-announcements.module.js';
 import { RatingsModule } from './ratings/ratings.module.js';
 import { NotificationsModule } from './notifications/notifications.module.js';
+import { TransactionsModule } from './transactions/transactions.module.js';
+import { FavoritesModule } from './favorites/favorites.module.js';
 
 @Module({
-  imports: [AuthModule, CargosModule, ProposalsModule, DashboardModule, UploadModule, MessagesModule, AssignmentsModule, HealthModule, FreightAnnouncementsModule, RatingsModule, NotificationsModule],
+  imports: [
+    AuthModule, CargosModule, ProposalsModule, DashboardModule, UploadModule,
+    MessagesModule, AssignmentsModule, HealthModule, FreightAnnouncementsModule,
+    RatingsModule, NotificationsModule, TransactionsModule, FavoritesModule,
+  ],
 })
 export class AppModule {}

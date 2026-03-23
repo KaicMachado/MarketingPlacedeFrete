@@ -19,6 +19,8 @@ import MyAssignments from "@/pages/my-assignments";
 import FreightBoard from "@/pages/freight-board";
 import MyAnnouncements from "@/pages/my-announcements";
 import Profile from "@/pages/profile";
+import MyFavorites from "@/pages/my-favorites";
+import Transactions from "@/pages/transactions";
 import NotFound from "@/pages/not-found";
 
 const queryClient = new QueryClient({
@@ -30,7 +32,6 @@ const queryClient = new QueryClient({
   },
 });
 
-// Protected Route Wrapper
 function ProtectedRoute({ component: Component }: { component: React.ComponentType<any> }) {
   const { user, isLoading } = useAuth();
 
@@ -68,6 +69,8 @@ function Router() {
       <Route path="/freight-board"><ProtectedRoute component={FreightBoard} /></Route>
       <Route path="/my-announcements"><ProtectedRoute component={MyAnnouncements} /></Route>
       <Route path="/profile"><ProtectedRoute component={Profile} /></Route>
+      <Route path="/my-favorites"><ProtectedRoute component={MyFavorites} /></Route>
+      <Route path="/transactions"><ProtectedRoute component={Transactions} /></Route>
 
       <Route><ProtectedRoute component={NotFound} /></Route>
     </Switch>

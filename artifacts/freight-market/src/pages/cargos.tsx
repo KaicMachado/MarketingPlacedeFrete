@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect, useCallback } from "react";
 import { useListCargos, useCreateProposal, Cargo, CargoStatus } from "@workspace/api-client-react";
 import { getAuthOptions, formatCurrency, formatWeight } from "@/lib/utils";
 import { useAuth } from "@/contexts/auth-context";
@@ -6,7 +6,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Scale, DollarSign, PackageOpen, Loader2, ArrowRight, Truck, Search, X, SlidersHorizontal, Zap } from "lucide-react";
+import { Scale, DollarSign, PackageOpen, Loader2, ArrowRight, Truck, Search, X, SlidersHorizontal, Zap, Heart } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { useForm } from "react-hook-form";
@@ -34,7 +34,7 @@ const proposalSchema = z.object({
 type ProposalForm = z.infer<typeof proposalSchema>;
 
 export default function CargosList() {
-  const { user } = useAuth();
+  const { user, token } = useAuth();
   const { data: cargos, isLoading, refetch } = useListCargos({ status: CargoStatus.open }, { request: getAuthOptions() });
   const [selectedCargo, setSelectedCargo] = useState<Cargo | null>(null);
   const [search, setSearch] = useState("");
@@ -43,8 +43,43 @@ export default function CargosList() {
   const [filterMaxValue, setFilterMaxValue] = useState("");
   const [filterMinWeight, setFilterMinWeight] = useState("");
   const [filterUrgentOnly, setFilterUrgentOnly] = useState(false);
+  const [favoriteIds, setFavoriteIds] = useState<Set<string>>(new Set());
+  const [togglingFav, setTogglingFav] = useState<string | null>(null);
 
   const { toast } = useToast();
+
+  const canFavorite = user?.role === "transportadora" || user?.role === "motorista";
+
+  useEffect(() => {
+    if (!canFavorite || !token) return;
+    fetch("/api/favorites/ids", { headers: getAuthOptions(token).headers })
+      .then(r => r.ok ? r.json() : [])
+      .then((ids: string[]) => setFavoriteIds(new Set(ids)))
+      .catch(() => {});
+  }, [canFavorite, token]);
+
+  const toggleFavorite = useCallback(async (cargoId: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!token || togglingFav) return;
+    setTogglingFav(cargoId);
+    try {
+      const res = await fetch(`/api/favorites/${cargoId}/toggle`, {
+        method: "POST",
+        headers: getAuthOptions(token).headers,
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setFavoriteIds(prev => {
+          const next = new Set(prev);
+          data.favorited ? next.add(cargoId) : next.delete(cargoId);
+          return next;
+        });
+        toast({ title: data.favorited ? "Adicionado aos favoritos" : "Removido dos favoritos" });
+      }
+    } catch {}
+    finally { setTogglingFav(null); }
+  }, [token, togglingFav, toast]);
+
   const form = useForm<ProposalForm>({ resolver: zodResolver(proposalSchema) });
 
   const { mutate: submitProposal, isPending } = useCreateProposal({
@@ -265,9 +300,29 @@ export default function CargosList() {
                         </Badge>
                       )}
                     </div>
-                    <span className="text-xs text-muted-foreground font-semibold bg-white px-2 py-1 rounded-md border border-slate-200 shadow-sm">
-                      {format(new Date(cargo.createdAt), "dd MMM", { locale: ptBR })}
-                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-xs text-muted-foreground font-semibold bg-white px-2 py-1 rounded-md border border-slate-200 shadow-sm">
+                        {format(new Date(cargo.createdAt), "dd MMM", { locale: ptBR })}
+                      </span>
+                      {canFavorite && (
+                        <button
+                          onClick={(e) => toggleFavorite(cargo.id, e)}
+                          disabled={togglingFav === cargo.id}
+                          className={cn(
+                            "w-8 h-8 rounded-lg flex items-center justify-center transition-all duration-200 border shadow-sm",
+                            favoriteIds.has(cargo.id)
+                              ? "bg-red-50 border-red-200 text-red-500 hover:bg-red-100"
+                              : "bg-white border-slate-200 text-slate-300 hover:text-red-400 hover:border-red-200"
+                          )}
+                          title={favoriteIds.has(cargo.id) ? "Remover dos favoritos" : "Adicionar aos favoritos"}
+                        >
+                          {togglingFav === cargo.id
+                            ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            : <Heart className={cn("w-3.5 h-3.5", favoriteIds.has(cargo.id) && "fill-red-500")} />
+                          }
+                        </button>
+                      )}
+                    </div>
                   </div>
 
                   <h3 className="font-display font-bold text-xl mb-4 line-clamp-2 text-foreground relative">{cargo.title}</h3>

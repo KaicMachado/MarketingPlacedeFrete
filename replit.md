@@ -63,10 +63,17 @@ lib/
 ├── api-zod/            # Schemas Zod gerados
 └── db/                 # Schema Drizzle + conexão PostgreSQL
     └── src/schema/
-        ├── users.ts       # 25+ colunas (dados pessoais, empresa, CNH, veículo, fotos)
-        ├── cargos.ts      # Carga com shipperId (coluna: shipper_id)
-        ├── proposals.ts   # Proposta com userId (coluna: user_id)
-        └── messages.ts    # Chat por proposta
+        ├── users.ts                  # 25+ colunas (dados pessoais, empresa, CNH, veículo, fotos)
+        ├── cargos.ts                 # Carga com shipperId, vehicleType, isUrgent
+        ├── proposals.ts              # Proposta com userId (coluna: user_id)
+        ├── messages.ts               # Chat (proposalId | assignmentId | interestId)
+        ├── assignments.ts            # Atribuições transportadora→motorista
+        ├── freight-announcements.ts  # Anúncios de frete (portal motorista)
+        ├── announcement-interests.ts # Interesses de motoristas em anúncios
+        ├── ratings.ts                # Avaliações (score 1-5)
+        ├── transactions.ts           # Histórico financeiro
+        ├── favorites.ts              # Cargas favoritas por usuário
+        └── stored-notifications.ts   # Notificações armazenadas
 ```
 
 ## Detalhes Técnicos - NestJS sem emitDecoratorMetadata
@@ -112,7 +119,27 @@ constructor(private jwtService: JwtService) {}
 - `GET /api/ratings/cargo/:cargoId/has-rated` — Verifica se usuário já avaliou
 
 ### Notificações
-- `GET /api/notifications/counts` — Contagem de pendências (pendingProposals, pendingAssignments, pendingInterests)
+- `GET /api/notifications/counts` — Contagem de pendências + unread de notificações armazenadas
+- `GET /api/notifications` — Listar notificações armazenadas (últimas 50)
+- `POST /api/notifications` — Criar notificação
+- `PATCH /api/notifications/:id/read` — Marcar como lida
+- `PATCH /api/notifications/read-all` — Marcar todas como lidas
+- `DELETE /api/notifications/:id` — Remover notificação
+
+### Favoritos
+- `GET /api/favorites` — Listar cargas favoritas (com dados completos da carga)
+- `GET /api/favorites/ids` — IDs das cargas favoritas do usuário
+- `POST /api/favorites/:cargoId/toggle` — Adicionar/remover dos favoritos
+- `POST /api/favorites/:cargoId` — Adicionar favorito
+- `DELETE /api/favorites/:cargoId` — Remover favorito
+- `GET /api/favorites/:cargoId/check` — Verificar se é favorito
+
+### Transações
+- `GET /api/transactions` — Listar transações do usuário (enviadas e recebidas)
+- `GET /api/transactions/stats` — Estatísticas (totalPaid, totalReceived, pending, total)
+- `POST /api/transactions` — Criar transação (amount, receiverId, cargoId?, description?)
+- `GET /api/transactions/:id` — Detalhes de uma transação
+- `PATCH /api/transactions/:id/status` — Atualizar status (pending/paid/failed/refunded)
 
 ### Propostas
 - `POST /api/proposals` — Enviar proposta (transportadora/motorista)
