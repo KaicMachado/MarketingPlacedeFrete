@@ -8,24 +8,14 @@ import {
   ConnectedSocket,
 } from '@nestjs/websockets';
 import { Inject, Logger } from '@nestjs/common';
+import { JwtService } from '@nestjs/jwt';
 import { Server, Socket } from 'socket.io';
-import * as jwt from 'jsonwebtoken';
 import { MessagesService } from './messages.service.js';
-
-const JWT_SECRET = process.env['JWT_SECRET'] ?? 'freight-marketplace-secret-key-2024';
 
 interface AuthPayload {
   id: string;
   role: string;
   name: string;
-}
-
-function verifyToken(token: string): AuthPayload | null {
-  try {
-    return jwt.verify(token, JWT_SECRET) as AuthPayload;
-  } catch {
-    return null;
-  }
 }
 
 @WebSocketGateway({
@@ -41,7 +31,18 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
   private readonly clientRooms = new Map<string, string>();
   private readonly clientUsers = new Map<string, AuthPayload>();
 
-  constructor(@Inject(MessagesService) private messagesService: MessagesService) {}
+  constructor(
+    @Inject(MessagesService) private messagesService: MessagesService,
+    @Inject(JwtService) private jwtService: JwtService,
+  ) {}
+
+  private verifyToken(token: string): AuthPayload | null {
+    try {
+      return this.jwtService.verify<AuthPayload>(token);
+    } catch {
+      return null;
+    }
+  }
 
   handleConnection(client: Socket) {
     const token = client.handshake.auth?.['token'] as string | undefined;
@@ -51,7 +52,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
       return;
     }
 
-    const user = verifyToken(token);
+    const user = this.verifyToken(token);
     if (!user) {
       client.emit('error', { message: 'Token inválido' });
       client.disconnect();
