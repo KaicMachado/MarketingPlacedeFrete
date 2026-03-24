@@ -70,6 +70,8 @@ export interface FreightCalculatorResult {
   // Sugestão de preço ideal
   suggestedPrice: number;
   profitMarginPercent: number;
+  // Margem sobre o mínimo ANTT
+  profitMargin: number;
   // Info ANTT
   anttFaixa: string;
 }
@@ -220,6 +222,7 @@ export class FreightCalculatorService {
       loadFactor: Math.round(loadFactor * 1000) / 10,
       suggestedPrice: Math.round(suggestedPrice * 100) / 100,
       profitMarginPercent,
+      profitMargin: Math.round((totalGross - anttMinimum) * 100) / 100,
     };
   }
 

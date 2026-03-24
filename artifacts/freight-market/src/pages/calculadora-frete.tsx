@@ -105,7 +105,7 @@ interface CalcResult {
   subtotalBeforeTaxes: number; totalGross: number; totalNet: number;
   cubedWeightKg: number; effectiveWeightKg: number;
   vehicleCapacityTons: number; loadFactor: number;
-  suggestedPrice: number; profitMarginPercent: number;
+  suggestedPrice: number; profitMarginPercent: number; profitMargin: number;
 }
 
 const DEFAULT_FORM = {
@@ -453,6 +453,14 @@ export default function CalculadoraFrete() {
                 <p className="text-xs text-muted-foreground mt-1">
                   R$ {fmtNumber(result.anttCostPerKm)}/km · Faixa: {result.anttFaixa} · Res. 6.442/2021
                 </p>
+                <div className="mt-3 pt-3 border-t border-current/10 flex items-center justify-between">
+                  <span className="text-xs font-bold" style={{ color: result.profitMargin >= 0 ? "#15803d" : "#b91c1c" }}>
+                    Margem sobre o mínimo ANTT
+                  </span>
+                  <span className="font-display font-bold text-sm" style={{ color: result.profitMargin >= 0 ? "#15803d" : "#b91c1c" }}>
+                    {result.profitMargin >= 0 ? "+" : ""}{fmtCurrency(result.profitMargin)}
+                  </span>
+                </div>
               </div>
 
               {/* ── Comparação de modelos ── */}
