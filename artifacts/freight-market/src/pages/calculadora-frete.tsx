@@ -273,11 +273,83 @@ export default function CalculadoraFrete() {
                 </Suspense>
               </div>
 
+              {/* ── Veículo + Eixos (antes de buscar a rota) ── */}
+              <div className="border-2 border-amber-200 bg-amber-50/50 rounded-2xl p-4 space-y-3">
+                <p className="text-xs font-bold text-amber-800 uppercase tracking-wide flex items-center gap-2">
+                  <Truck className="w-3.5 h-3.5" />
+                  Configure veículo e eixos para calcular pedágios corretamente
+                </p>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <Label>Tipo de Veículo *</Label>
+                    <Select value={form.vehicleType} onChange={e => {
+                      setForm(p => ({ ...p, vehicleType: e.target.value, customAxles: "" }));
+                      setRoutes([]);
+                    }}>
+                      {VEHICLE_TYPES.map(v => <option key={v}>{v}</option>)}
+                    </Select>
+                  </div>
+                  <div>
+                    <Label tip="Número de eixos define a categoria de pedágio ANTT. Ajuste se o veículo tiver implemento ou configuração especial.">
+                      Qtd. de Eixos
+                    </Label>
+                    <div className="flex gap-2">
+                      <Input
+                        type="number" min={2} max={20} step={1}
+                        value={form.customAxles || defaultAxles}
+                        onChange={e => setForm(p => ({ ...p, customAxles: e.target.value }))}
+                        className="text-center font-bold text-base border-amber-300 bg-white"
+                      />
+                      <div className="flex items-center justify-center px-2 bg-amber-100 border border-amber-200 rounded-xl shrink-0">
+                        <span className="text-[10px] font-bold text-amber-700 text-center leading-tight whitespace-nowrap">
+                          {effectiveAxles <= 2 ? "Cat.1 0.5×" :
+                           effectiveAxles <= 4 ? "Cat.2 1.0×" :
+                           effectiveAxles <= 6 ? "Cat.3 1.5×" :
+                           effectiveAxles <= 8 ? "Cat.4 2.0×" :
+                           effectiveAxles <= 9 ? "Cat.5 2.5×" : "Cat.6 3.0×"}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Chips de categoria rápida */}
+                <div className="flex flex-wrap gap-1.5">
+                  {([
+                    { axles: 2,  label: "Moto/VUC", cat: "Cat.1 · 0.5×" },
+                    { axles: 4,  label: "Toco",     cat: "Cat.2 · 1.0×" },
+                    { axles: 6,  label: "Truck",    cat: "Cat.3 · 1.5×" },
+                    { axles: 8,  label: "Bitruck",  cat: "Cat.4 · 2.0×" },
+                    { axles: 9,  label: "Carreta",  cat: "Cat.5 · 2.5×" },
+                    { axles: 11, label: "Bi-trem",  cat: "Cat.6 · 3.0×" },
+                  ] as const).map(({ axles, label, cat }) => (
+                    <button key={axles}
+                      onClick={() => setForm(p => ({ ...p, customAxles: String(axles) }))}
+                      className={cn(
+                        "flex flex-col items-center px-2.5 py-1.5 rounded-xl border text-center transition",
+                        effectiveAxles === axles
+                          ? "border-amber-500 bg-amber-100 text-amber-800"
+                          : "border-amber-200 bg-white text-amber-700 hover:border-amber-400"
+                      )}>
+                      <span className="text-xs font-bold">{axles} eixos</span>
+                      <span className="text-[9px] font-semibold leading-none mt-0.5">{label}</span>
+                      <span className="text-[9px] text-amber-500 mt-0.5">{cat}</span>
+                    </button>
+                  ))}
+                </div>
+
+                <p className="text-[10px] text-amber-700">
+                  Padrão para <strong>{form.vehicleType}</strong>: <strong>{defaultAxles} eixos</strong>.
+                  Cada praça de pedágio é multiplicada pelo fator da categoria ANTT selecionada.
+                </p>
+              </div>
+
               <button onClick={fetchRoutes} disabled={!originGeo || !destGeo || loadingRoute}
-                className="w-full h-10 flex items-center justify-center gap-2 bg-primary/10 text-primary border-2 border-primary/20 rounded-xl font-bold text-sm hover:bg-primary/20 transition disabled:opacity-50 disabled:cursor-not-allowed">
+                className="w-full h-11 flex items-center justify-center gap-2 bg-primary text-white border-2 border-primary rounded-xl font-bold text-sm hover:bg-primary/90 transition shadow-md shadow-primary/20 disabled:opacity-50 disabled:cursor-not-allowed">
                 {loadingRoute
-                  ? <><Loader2 className="w-4 h-4 animate-spin" /> Calculando rota...</>
-                  : <><Route className="w-4 h-4" /> Buscar Rota, Km e Pedágios</>}
+                  ? <><Loader2 className="w-4 h-4 animate-spin" /> Calculando rotas...</>
+                  : <><Route className="w-4 h-4" /> Buscar Rotas, Km e Pedágios ({effectiveAxles} eixos)</>}
               </button>
 
               {routeError && (
@@ -416,82 +488,20 @@ export default function CalculadoraFrete() {
             </div>
           </Section>
 
-          {/* Veículo + Eixos */}
-          <Section title="Veículo, Operação e Eixos" icon={Truck}>
-            <div className="space-y-4">
-              <div>
-                <Label>Tipo de Veículo *</Label>
-                <Select value={form.vehicleType} onChange={e => {
-                  setForm(p => ({ ...p, vehicleType: e.target.value, customAxles: "" }));
-                  setRoutes([]);
-                }}>
-                  {VEHICLE_TYPES.map(v => <option key={v}>{v}</option>)}
-                </Select>
-              </div>
-
-              {/* Eixos */}
-              <div className="bg-amber-50/60 border border-amber-200 rounded-2xl p-4 space-y-3">
-                <div className="flex items-center justify-between">
-                  <p className="text-xs font-bold text-amber-800 uppercase tracking-wide flex items-center gap-1.5">
-                    <Car className="w-3.5 h-3.5" /> Eixos do Veículo
-                    <span title="O número de eixos define a categoria de pedágio ANTT e multiplica o valor de cada praça">
-                      <Info className="w-3 h-3 text-amber-400 cursor-help" />
-                    </span>
-                  </p>
-                  <span className="text-xs font-bold text-amber-700 bg-amber-100 border border-amber-200 px-2.5 py-0.5 rounded-full">
-                    {effectiveAxles} eixos · {form.vehicleType === "Moto" || form.vehicleType === "VUC" || form.vehicleType === "Van / Utilitário" ? "Cat. 1 (0.5×)" :
-                      effectiveAxles <= 4 ? "Cat. 2 (1.0×)" :
-                      effectiveAxles <= 6 ? "Cat. 3 (1.5×)" :
-                      effectiveAxles <= 8 ? "Cat. 4 (2.0×)" :
-                      effectiveAxles <= 9 ? "Cat. 5 (2.5×)" : "Cat. 6 (3.0×)"}
-                  </span>
-                </div>
-
-                {/* Slider de eixos */}
-                <div>
-                  <div className="flex items-center gap-3">
-                    <input type="range" min={2} max={14} step={1}
-                      value={effectiveAxles}
-                      onChange={e => setForm(p => ({ ...p, customAxles: e.target.value }))}
-                      className="flex-1 accent-amber-500 h-2 rounded cursor-pointer" />
-                    <Input type="number" min={2} max={20} step={1}
-                      value={form.customAxles || effectiveAxles}
-                      onChange={e => setForm(p => ({ ...p, customAxles: e.target.value }))}
-                      className="w-20 border-amber-200 bg-white text-center font-bold text-amber-800" />
-                  </div>
-                  <div className="flex justify-between text-[10px] text-amber-600 mt-1">
-                    <span>2 eixos (moto)</span><span>6 (truck)</span><span>9 (carreta)</span><span>11+ (bi-trem)</span>
-                  </div>
-                </div>
-
-                <p className="text-[11px] text-amber-700">
-                  Padrão para <strong>{form.vehicleType}</strong>: <strong>{defaultAxles} eixos</strong>.
-                  Altere para veículos com implemento extra ou configuração especial.
-                  O pedágio de cada praça é multiplicado pelo fator da categoria.
-                </p>
-
-                {routes.length > 0 && (
-                  <button onClick={fetchRoutes} disabled={loadingRoute}
-                    className="w-full h-9 flex items-center justify-center gap-2 border border-amber-300 bg-amber-100 text-amber-800 rounded-xl text-xs font-bold hover:bg-amber-200 transition">
-                    {loadingRoute ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCcw className="w-3.5 h-3.5" />}
-                    Recalcular pedágios com {effectiveAxles} eixos
+          <Section title="Tipo de Operação" icon={Truck}>
+            <div className="space-y-3">
+              <div className="flex gap-2">
+                {(["lotacao", "fracionado"] as const).map(op => (
+                  <button key={op} onClick={() => setForm(p => ({ ...p, operationType: op }))}
+                    className={cn("flex-1 py-2.5 rounded-xl border text-sm font-bold transition",
+                      form.operationType === op ? "border-primary bg-primary/5 text-primary" : "border-border text-muted-foreground hover:border-primary/30")}>
+                    {op === "lotacao" ? "Carga Fechada (CL)" : "Carga Fracionada (LTL)"}
                   </button>
-                )}
+                ))}
               </div>
-
-              {/* Tipo de operação */}
-              <div>
-                <Label>Tipo de Operação</Label>
-                <div className="flex gap-2">
-                  {(["lotacao", "fracionado"] as const).map(op => (
-                    <button key={op} onClick={() => setForm(p => ({ ...p, operationType: op }))}
-                      className={cn("flex-1 py-2 rounded-xl border text-sm font-bold transition",
-                        form.operationType === op ? "border-primary bg-primary/5 text-primary" : "border-border text-muted-foreground hover:border-primary/30")}>
-                      {op === "lotacao" ? "Carga Fechada (CL)" : "Carga Fracionada (LTL)"}
-                    </button>
-                  ))}
-                </div>
-              </div>
+              <p className="text-xs text-muted-foreground">
+                Carga Fechada = veículo exclusivo para um cliente. Fracionada = múltiplas cargas no mesmo veículo.
+              </p>
             </div>
           </Section>
 
