@@ -1,11 +1,13 @@
 /**
- * Utilitários de rota: OSRM + estimativa de pedágios e postos fiscais
+ * Utilitários de rota: OSRM + estimativa de pedágios por eixo
  *
  * Fontes:
- * - OSRM (Open Source Routing Machine): router.project-osrm.org — rotas reais em estradas
- * - Estimativa de pedágios: baseada em dados ANTT/DNIT de km concedido por estado
- *   (cada estado tem uma densidade média de praças por km de rodovia concedida)
+ * - OSRM: router.project-osrm.org (Open Source Routing Machine, gratuito)
+ * - Tabela de praças por estado: dados ANTT/DNIT de km concedido
+ * - Tarifas por categoria de eixo: ANTT (concessionárias federais)
  */
+
+import { VEHICLE_AXLES, getTollMultiplier } from "./route-alerts";
 
 export interface GeoPoint {
   lat: number;
@@ -18,7 +20,10 @@ export interface TollEstimate {
   count: number;
   totalValue: number;
   avgPerToll: number;
-  details: { name: string; uf: string; estimatedValue: number }[];
+  axles: number;
+  multiplier: number;
+  baseValuePerToll: number;
+  details: { name: string; uf: string; baseValue: number; adjustedValue: number }[];
 }
 
 export interface FiscalPostEstimate {
@@ -30,24 +35,25 @@ export interface RouteInfo {
   index: number;
   distanceKm: number;
   durationMin: number;
-  geometry: [number, number][]; // [lng, lat]
+  geometry: [number, number][];
   color: string;
   label: string;
   tolls: TollEstimate;
   fiscalPosts: FiscalPostEstimate;
+  states: string[];
 }
 
-// Custo médio de pedágio por estado (R$ por praça, baseado em dados concessionárias ANTT 2024)
-const TOLL_COST_BY_UF: Record<string, number> = {
-  SP: 12.50, RJ: 14.20, MG: 9.80, PR: 8.60, SC: 7.40,
-  RS: 7.20, ES: 8.10, BA: 7.00, GO: 6.80, MT: 6.50,
-  MS: 7.10, DF: 9.00, PE: 6.20, CE: 5.80, PA: 6.00,
-  TO: 5.50, MA: 5.20, PI: 5.00, RN: 5.40, PB: 5.30,
-  AL: 5.10, SE: 5.20, AM: 4.80, RO: 5.60, AC: 4.50,
-  AP: 4.50, RR: 4.50,
+// Custo base de pedágio por estado (R$/praça para categoria 2 — toco, referência)
+const TOLL_BASE_BY_UF: Record<string, number> = {
+  SP: 9.20, RJ: 10.50, MG: 7.40, PR: 6.80, SC: 5.80,
+  RS: 5.60, ES: 6.30, BA: 5.50, GO: 5.20, MT: 5.00,
+  MS: 5.60, DF: 7.00, PE: 4.80, CE: 4.50, PA: 4.70,
+  TO: 4.20, MA: 4.00, PI: 3.90, RN: 4.20, PB: 4.10,
+  AL: 4.00, SE: 4.10, AM: 3.80, RO: 4.30, AC: 3.60,
+  AP: 3.60, RR: 3.60,
 };
 
-// Densidade de praças por 100km de rodovia federal concedida (DNIT/ANTT)
+// Praças por 100 km de rodovia federal concedida (densidade DNIT/ANTT)
 const TOLL_DENSITY_BY_UF: Record<string, number> = {
   SP: 1.40, RJ: 1.60, MG: 1.20, PR: 1.10, SC: 0.90,
   RS: 0.95, ES: 1.05, BA: 0.75, GO: 0.80, MT: 0.55,
@@ -57,127 +63,132 @@ const TOLL_DENSITY_BY_UF: Record<string, number> = {
   AP: 0.20, RR: 0.20,
 };
 
-const ROUTE_COLORS = ["#3b82f6", "#f59e0b", "#10b981"];
-const ROUTE_LABELS = ["Rota Principal", "Rota Alternativa 1", "Rota Alternativa 2"];
+export const ROUTE_COLORS = ["#3b82f6", "#f59e0b", "#10b981"];
+export const ROUTE_LABELS = ["Rota Principal", "Rota Alternativa 1", "Rota Alternativa 2"];
 
-/**
- * Obtém as coordenadas dos estados ao longo de uma rota simplificada
- * extraindo amostras do geometry e consultando reverse geocoding simplificado
- * (aqui usamos heurística baseada em bounding box dos estados BR)
- */
-function estimateUFsAlongRoute(geometry: [number, number][], fromUF?: string, toUF?: string): string[] {
+// Heurística de estado por coordenada (bounding boxes aproximados)
+function guessUFFromCoords(lat: number, lng: number): string | null {
+  if (lat >= -21.5 && lat <= -14.0 && lng >= -51.5 && lng <= -40.0) return "MG";
+  if (lat >= -25.5 && lat <= -19.8 && lng >= -53.5 && lng <= -44.0) return "SP";
+  if (lat >= -27.0 && lat <= -22.5 && lng >= -54.5 && lng <= -48.0) return "PR";
+  if (lat >= -30.0 && lat <= -25.9 && lng >= -54.0 && lng <= -48.3) return "SC";
+  if (lat >= -34.0 && lat <= -27.0 && lng >= -57.5 && lng <= -49.5) return "RS";
+  if (lat >= -23.5 && lat <= -20.7 && lng >= -44.0 && lng <= -40.9) return "RJ";
+  if (lat >= -22.0 && lat <= -17.5 && lng >= -42.0 && lng <= -39.5) return "ES";
+  if (lat >= -18.5 && lat <= -8.5  && lng >= -46.5 && lng <= -37.3) return "BA";
+  if (lat >= -7.5  && lat <= -2.5  && lng >= -41.5 && lng <= -34.8) return "CE";
+  if (lat >= -9.5  && lat <= -6.0  && lng >= -39.0 && lng <= -34.8) return "PE";
+  if (lat >= -20.0 && lat <= -12.0 && lng >= -53.5 && lng <= -46.0) return "GO";
+  if (lat >= -18.0 && lat <= -7.5  && lng >= -61.0 && lng <= -50.0) return "MT";
+  if (lat >= -24.0 && lat <= -17.0 && lng >= -58.5 && lng <= -52.0) return "MS";
+  if (lat >= -10.0 && lat <= -1.0  && lng >= -54.0 && lng <= -46.0) return "PA";
+  if (lat >= -4.0  && lat <= 2.5   && lng >= -48.5 && lng <= -43.0) return "MA";
+  if (lat >= -11.5 && lat <= -2.5  && lng >= -50.5 && lng <= -41.0) return "TO";
+  if (lat >= -8.0  && lat <= -3.0  && lng >= -46.0 && lng <= -41.0) return "PI";
+  if (lat >= -8.0  && lat <= -4.5  && lng >= -38.0 && lng <= -34.9) return "RN";
+  if (lat >= -9.0  && lat <= -5.5  && lng >= -37.5 && lng <= -34.8) return "PB";
+  if (lat >= -10.5 && lat <= -7.5  && lng >= -39.5 && lng <= -35.0) return "AL";
+  if (lat >= -11.5 && lat <= -9.5  && lng >= -38.5 && lng <= -36.5) return "SE";
+  if (lat >= -10.0 && lat <= 2.5   && lng >= -74.0 && lng <= -59.0) return "AM";
+  if (lat >= -13.0 && lat <= -7.5  && lng >= -66.0 && lng <= -59.0) return "RO";
+  if (lat >= -11.5 && lat <= -7.0  && lng >= -73.5 && lng <= -67.0) return "AC";
+  if (lat >= -1.5  && lat <= 4.0   && lng >= -52.5 && lng <= -49.5) return "AP";
+  if (lat >= 1.5   && lat <= 5.5   && lng >= -64.5 && lng <= -58.0) return "RR";
+  if (lat >= -16.5 && lat <= -14.5 && lng >= -48.5 && lng <= -47.0) return "DF";
+  return null;
+}
+
+function estimateStatesAlongRoute(geometry: [number, number][], fromUF?: string, toUF?: string): string[] {
   const ufs = new Set<string>();
   if (fromUF) ufs.add(fromUF.toUpperCase());
   if (toUF) ufs.add(toUF.toUpperCase());
 
-  // Heurística por longitude/latitude — aproximação dos estados BR
-  // Sample a few waypoints along the route
-  const step = Math.max(1, Math.floor(geometry.length / 6));
+  const step = Math.max(1, Math.floor(geometry.length / 8));
   for (let i = 0; i < geometry.length; i += step) {
     const [lng, lat] = geometry[i];
     const uf = guessUFFromCoords(lat, lng);
     if (uf) ufs.add(uf);
   }
 
-  return Array.from(ufs).filter(uf => uf in TOLL_COST_BY_UF);
-}
-
-function guessUFFromCoords(lat: number, lng: number): string | null {
-  // Heurística de bounding boxes dos estados brasileiros
-  if (lat >= -21.0 && lat <= -19.5 && lng >= -48.5 && lng <= -44.0) return "MG";
-  if (lat >= -24.0 && lat <= -19.8 && lng >= -53.0 && lng <= -44.0) return "SP";
-  if (lat >= -26.5 && lat <= -22.5 && lng >= -54.0 && lng <= -48.0) return "PR";
-  if (lat >= -29.5 && lat <= -26.0 && lng >= -53.8 && lng <= -48.5) return "SC";
-  if (lat >= -33.8 && lat <= -27.0 && lng >= -57.0 && lng <= -49.7) return "RS";
-  if (lat >= -23.5 && lat <= -20.7 && lng >= -43.5 && lng <= -40.9) return "RJ";
-  if (lat >= -22.0 && lat <= -18.0 && lng >= -41.5 && lng <= -39.5) return "ES";
-  if (lat >= -18.5 && lat <= -8.5  && lng >= -46.5 && lng <= -37.3) return "BA";
-  if (lat >= -7.0  && lat <= -1.0  && lng >= -41.0 && lng <= -34.8) return "CE";
-  if (lat >= -9.5  && lat <= -6.0  && lng >= -38.5 && lng <= -34.8) return "PE";
-  if (lat >= -20.0 && lat <= -14.0 && lng >= -53.0 && lng <= -46.0) return "GO";
-  if (lat >= -12.0 && lat <= -7.0  && lng >= -60.5 && lng <= -50.5) return "MT";
-  if (lat >= -23.5 && lat <= -17.0 && lng >= -58.5 && lng <= -52.0) return "MS";
-  if (lat >= -10.5 && lat <= -1.0  && lng >= -52.5 && lng <= -46.0) return "PA";
-  if (lat >= -3.0  && lat <= 2.0   && lng >= -52.0 && lng <= -44.0) return "MA";
-  if (lat >= -7.0  && lat <= -2.0  && lng >= -45.5 && lng <= -40.4) return "PI";
-  if (lat >= -16.0 && lat <= -8.0  && lng >= -65.0 && lng <= -56.0) return "RO";
-  if (lat >= -11.0 && lat <= -7.0  && lng >= -73.0 && lng <= -66.0) return "AC";
-  return null;
+  return Array.from(ufs).filter(uf => uf in TOLL_BASE_BY_UF);
 }
 
 /**
- * Estima pedágios com base na distância e nos estados percorridos
+ * Estima pedágios com multiplicador de eixos
  */
-export function estimateTolls(distanceKm: number, ufs: string[]): TollEstimate {
+export function estimateTolls(
+  distanceKm: number,
+  ufs: string[],
+  vehicleType: string = "Truck",
+  customAxles?: number
+): TollEstimate {
   if (ufs.length === 0) ufs = ["SP"];
 
-  // Distribuir km igualmente pelos estados detectados
+  const axles = customAxles ?? VEHICLE_AXLES[vehicleType] ?? 6;
+  const multiplier = getTollMultiplier(axles);
   const kmPerUF = distanceKm / ufs.length;
-  const details: { name: string; uf: string; estimatedValue: number }[] = [];
+
+  const details: TollEstimate["details"] = [];
   let totalValue = 0;
 
   ufs.forEach(uf => {
     const density = TOLL_DENSITY_BY_UF[uf] ?? 0.70;
-    const cost = TOLL_COST_BY_UF[uf] ?? 8.00;
-    const numTolls = Math.round((kmPerUF / 100) * density * 100) / 100;
+    const baseCost = TOLL_BASE_BY_UF[uf] ?? 7.00;
+    const numTolls = Math.round((kmPerUF / 100) * density * 10) / 10;
     const roundedTolls = Math.max(0, Math.round(numTolls));
-    if (roundedTolls > 0) {
-      const val = roundedTolls * cost;
-      totalValue += val;
-      for (let i = 0; i < roundedTolls; i++) {
-        details.push({ name: `Praça de Pedágio`, uf, estimatedValue: cost });
-      }
+    for (let i = 0; i < roundedTolls; i++) {
+      const adjusted = Math.round(baseCost * multiplier * 100) / 100;
+      details.push({ name: "Praça de Pedágio", uf, baseValue: baseCost, adjustedValue: adjusted });
+      totalValue += adjusted;
     }
   });
 
-  // Garante pelo menos 1 pedágio em rotas com distância > 80km
   if (details.length === 0 && distanceKm > 80) {
     const uf = ufs[0];
-    const cost = TOLL_COST_BY_UF[uf] ?? 8.00;
-    details.push({ name: "Praça de Pedágio", uf, estimatedValue: cost });
-    totalValue = cost;
+    const baseCost = TOLL_BASE_BY_UF[uf] ?? 7.00;
+    const adjusted = Math.round(baseCost * multiplier * 100) / 100;
+    details.push({ name: "Praça de Pedágio", uf, baseValue: baseCost, adjustedValue: adjusted });
+    totalValue = adjusted;
   }
 
   return {
     count: details.length,
     totalValue: Math.round(totalValue * 100) / 100,
     avgPerToll: details.length > 0 ? Math.round((totalValue / details.length) * 100) / 100 : 0,
+    axles,
+    multiplier,
+    baseValuePerToll: details.length > 0 ? details[0].baseValue : 0,
     details,
   };
 }
 
-/**
- * Estima postos fiscais/balanças com base nos estados cruzados
- */
 export function estimateFiscalPosts(ufs: string[]): FiscalPostEstimate {
-  // Cada fronteira entre estados tem em média 1-2 postos fiscais
-  const borderCount = Math.max(0, ufs.length - 1);
   return {
-    count: borderCount * 2, // postos de entrada e saída
+    count: Math.max(0, ufs.length - 1) * 2,
     states: ufs,
   };
 }
 
-/**
- * Busca rotas no OSRM (Open Source Routing Machine) — API pública gratuita
- */
-export async function fetchOSRMRoutes(from: GeoPoint, to: GeoPoint): Promise<RouteInfo[]> {
+export async function fetchOSRMRoutes(
+  from: GeoPoint,
+  to: GeoPoint,
+  vehicleType: string = "Truck",
+  customAxles?: number
+): Promise<RouteInfo[]> {
   const url = `https://router.project-osrm.org/route/v1/driving/${from.lng},${from.lat};${to.lng},${to.lat}?overview=full&geometries=geojson&alternatives=true&steps=false`;
 
   const res = await fetch(url);
   if (!res.ok) throw new Error("Falha ao calcular rota");
   const data = await res.json();
-
   if (data.code !== "Ok" || !data.routes?.length) throw new Error("Nenhuma rota encontrada");
 
   return data.routes.slice(0, 3).map((r: any, idx: number) => {
     const distKm = Math.round(r.distance / 100) / 10;
     const durationMin = Math.round(r.duration / 60);
     const geometry: [number, number][] = r.geometry?.coordinates ?? [];
-
-    const ufs = estimateUFsAlongRoute(geometry, from.uf, to.uf);
-    const tolls = estimateTolls(distKm, ufs);
-    const fiscalPosts = estimateFiscalPosts(ufs);
+    const states = estimateStatesAlongRoute(geometry, from.uf, to.uf);
+    const tolls = estimateTolls(distKm, states, vehicleType, customAxles);
+    const fiscalPosts = estimateFiscalPosts(states);
 
     return {
       index: idx,
@@ -188,6 +199,7 @@ export async function fetchOSRMRoutes(from: GeoPoint, to: GeoPoint): Promise<Rou
       label: ROUTE_LABELS[idx] ?? `Rota ${idx + 1}`,
       tolls,
       fiscalPosts,
+      states,
     } as RouteInfo;
   });
 }
