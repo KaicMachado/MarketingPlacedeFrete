@@ -7,7 +7,8 @@
  * - Tarifas por categoria de eixo: ANTT (concessionárias federais)
  */
 
-import { VEHICLE_AXLES, getTollMultiplier } from "./route-alerts";
+import { VEHICLE_AXLES, getTollMultiplier, getAxleCategory } from "./route-alerts";
+export { getAxleCategory };
 
 export interface GeoPoint {
   lat: number;
@@ -124,8 +125,8 @@ export function estimateTolls(
 ): TollEstimate {
   if (ufs.length === 0) ufs = ["SP"];
 
-  const axles = customAxles ?? VEHICLE_AXLES[vehicleType] ?? 6;
-  const multiplier = getTollMultiplier(axles);
+  const axles = customAxles ?? VEHICLE_AXLES[vehicleType] ?? 3;
+  const multiplier = getTollMultiplier(axles, vehicleType);
   const kmPerUF = distanceKm / ufs.length;
 
   const details: TollEstimate["details"] = [];

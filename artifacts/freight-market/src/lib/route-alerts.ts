@@ -331,38 +331,82 @@ export function getAlertsForRoute(ufs: string[], vehicleType: string, isDangerou
 }
 
 /**
- * Número de eixos por tipo de veículo (ANTT — categoria de pedágio)
+ * Número de eixos reais por tipo de veículo
+ * Fonte: CONTRAN / DENATRAN / ANTT
+ *
+ *  Moto          → 2 eixos (Cat. 1 ANTT — tarifa 50% do eixo base)
+ *  VUC / Van     → 2 eixos (Cat. 2)
+ *  Toco / 3-4    → 2 eixos (Cat. 2 — eixo dianteiro + traseiro simples)
+ *  Truck         → 3 eixos (Cat. 3 — eixo dianteiro + tandem traseiro)
+ *  Bitruck       → 4 eixos (Cat. 4)
+ *  Romeu/Julieta → 5 eixos (Cat. 5 — cavalo 2 + reboque 3)
+ *  Carreta       → 6 eixos (Cat. 6 — cavalo 3 + semirreboque 3)
+ *  Carreta LS    → 7 eixos (Cat. 7 — cavalo 3 + semirreboque 4)
+ *  Vanderleia    → 7 eixos (Cat. 7)
+ *  Bi-trem       → 9 eixos (Cat. 9 — cavalo 3 + 2 semireboques 3+3)
  */
 export const VEHICLE_AXLES: Record<string, number> = {
   "Moto":            2,
   "Van / Utilitário":2,
   "VUC":             2,
-  "Toco":            4,
-  "Truck":           6,
-  "Bitruck":         8,
-  "Romeu e Julieta": 9,
-  "Carreta":         9,
-  "Vanderleia":      9,
-  "Carreta LS":      9,
-  "Bi-trem":         11,
+  "Toco":            2,
+  "Truck":           3,
+  "Bitruck":         4,
+  "Romeu e Julieta": 5,
+  "Carreta":         6,
+  "Carreta LS":      7,
+  "Vanderleia":      7,
+  "Bi-trem":         9,
 };
 
 /**
- * Categoria de pedágio ANTT por número de eixos (relativo ao eixo base da categoria 2)
- * Categoria 2 (4 eixos) = 1× (base)
+ * Veículos que recebem tarifa reduzida de moto (50% da Cat. 2)
+ */
+const MOTO_TYPES = new Set(["Moto"]);
+
+/**
+ * Multiplicador de pedágio ANTT por número de eixos
+ * Base: Cat. 2 (2 eixos — carro/toco) = 1.0×
+ *
+ * Tabela ANTT Res. 6.442/2021 — tarifas relativas ao eixo padrão:
+ *  Cat. 1 (moto)       0.5×
+ *  Cat. 2 (2 eixos)    1.0×  ← base
+ *  Cat. 3 (3 eixos)    1.5×
+ *  Cat. 4 (4 eixos)    2.0×
+ *  Cat. 5 (5 eixos)    2.5×
+ *  Cat. 6 (6 eixos)    3.0×
+ *  Cat. 7 (7 eixos)    3.5×
+ *  Cat. 8 (8 eixos)    4.0×
+ *  Cat. 9 (9 eixos)    4.5×
  */
 export const TOLL_AXLE_MULTIPLIER: Record<number, number> = {
-  2:  0.5,  // Categoria 1 — moto/VUC
-  4:  1.0,  // Categoria 2 — toco (base)
-  6:  1.5,  // Categoria 3 — truck
-  8:  2.0,  // Categoria 4 — bitruck
-  9:  2.5,  // Categoria 5 — carreta simples
-  11: 3.0,  // Categoria 6 — bi-trem / carreta LS
+  2: 1.0,   // Cat. 2 — VUC, Toco, 3/4
+  3: 1.5,   // Cat. 3 — Truck
+  4: 2.0,   // Cat. 4 — Bitruck
+  5: 2.5,   // Cat. 5 — Romeu e Julieta
+  6: 3.0,   // Cat. 6 — Carreta simples
+  7: 3.5,   // Cat. 7 — Carreta LS / Vanderleia
+  8: 4.0,   // Cat. 8
+  9: 4.5,   // Cat. 9 — Bi-trem
 };
 
-export function getTollMultiplier(axles: number): number {
-  // Arredonda para a categoria mais próxima
+export function getTollMultiplier(axles: number, vehicleType?: string): number {
+  // Moto tem tarifa especial Cat. 1 = 50% da Cat. 2
+  if (vehicleType && MOTO_TYPES.has(vehicleType)) return 0.5;
   const keys = Object.keys(TOLL_AXLE_MULTIPLIER).map(Number).sort((a, b) => a - b);
-  const closest = keys.reduce((prev, curr) => Math.abs(curr - axles) < Math.abs(prev - axles) ? curr : prev, keys[0]);
+  const closest = keys.reduce((prev, curr) =>
+    Math.abs(curr - axles) < Math.abs(prev - axles) ? curr : prev, keys[0]);
   return TOLL_AXLE_MULTIPLIER[closest] ?? 1.0;
+}
+
+export function getAxleCategory(axles: number, vehicleType?: string): string {
+  if (vehicleType && MOTO_TYPES.has(vehicleType)) return "Cat. 1 (Moto) · 0.5×";
+  if (axles <= 2) return "Cat. 2 · 1.0×";
+  if (axles === 3) return "Cat. 3 · 1.5×";
+  if (axles === 4) return "Cat. 4 · 2.0×";
+  if (axles === 5) return "Cat. 5 · 2.5×";
+  if (axles === 6) return "Cat. 6 · 3.0×";
+  if (axles === 7) return "Cat. 7 · 3.5×";
+  if (axles === 8) return "Cat. 8 · 4.0×";
+  return "Cat. 9 · 4.5×";
 }

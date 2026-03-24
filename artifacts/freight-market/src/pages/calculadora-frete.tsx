@@ -1,7 +1,7 @@
 import { useState, useCallback, lazy, Suspense } from "react";
 import { cn } from "@/lib/utils";
 import { motion, AnimatePresence } from "framer-motion";
-import { fetchOSRMRoutes, type RouteInfo, type GeoPoint } from "@/lib/route-utils";
+import { fetchOSRMRoutes, type RouteInfo, type GeoPoint, getAxleCategory } from "@/lib/route-utils";
 import { getAlertsForRoute, VEHICLE_AXLES } from "@/lib/route-alerts";
 import type { CityResult } from "@/components/city-autocomplete";
 import {
@@ -303,33 +303,30 @@ export default function CalculadoraFrete() {
                       />
                       <div className="flex items-center justify-center px-2 bg-amber-100 border border-amber-200 rounded-xl shrink-0">
                         <span className="text-[10px] font-bold text-amber-700 text-center leading-tight whitespace-nowrap">
-                          {effectiveAxles <= 2 ? "Cat.1 0.5×" :
-                           effectiveAxles <= 4 ? "Cat.2 1.0×" :
-                           effectiveAxles <= 6 ? "Cat.3 1.5×" :
-                           effectiveAxles <= 8 ? "Cat.4 2.0×" :
-                           effectiveAxles <= 9 ? "Cat.5 2.5×" : "Cat.6 3.0×"}
+                          {getAxleCategory(effectiveAxles, form.vehicleType)}
                         </span>
                       </div>
                     </div>
                   </div>
                 </div>
 
-                {/* Chips de categoria rápida */}
+                {/* Chips de categoria rápida — eixos reais ANTT/CONTRAN */}
                 <div className="flex flex-wrap gap-1.5">
                   {([
-                    { axles: 2,  label: "Moto/VUC", cat: "Cat.1 · 0.5×" },
-                    { axles: 4,  label: "Toco",     cat: "Cat.2 · 1.0×" },
-                    { axles: 6,  label: "Truck",    cat: "Cat.3 · 1.5×" },
-                    { axles: 8,  label: "Bitruck",  cat: "Cat.4 · 2.0×" },
-                    { axles: 9,  label: "Carreta",  cat: "Cat.5 · 2.5×" },
-                    { axles: 11, label: "Bi-trem",  cat: "Cat.6 · 3.0×" },
-                  ] as const).map(({ axles, label, cat }) => (
+                    { axles: 2, label: "Moto/VUC/Toco", sublabel: "3/4",    cat: "Cat.2 · 1.0×" },
+                    { axles: 3, label: "Truck",          sublabel: "3 eixos", cat: "Cat.3 · 1.5×" },
+                    { axles: 4, label: "Bitruck",        sublabel: "4 eixos", cat: "Cat.4 · 2.0×" },
+                    { axles: 5, label: "Romeu/Julieta",  sublabel: "5 eixos", cat: "Cat.5 · 2.5×" },
+                    { axles: 6, label: "Carreta",        sublabel: "6 eixos", cat: "Cat.6 · 3.0×" },
+                    { axles: 7, label: "Carreta LS",     sublabel: "7 eixos", cat: "Cat.7 · 3.5×" },
+                    { axles: 9, label: "Bi-trem",        sublabel: "9 eixos", cat: "Cat.9 · 4.5×" },
+                  ] as const).map(({ axles, label, sublabel, cat }) => (
                     <button key={axles}
                       onClick={() => setForm(p => ({ ...p, customAxles: String(axles) }))}
                       className={cn(
                         "flex flex-col items-center px-2.5 py-1.5 rounded-xl border text-center transition",
                         effectiveAxles === axles
-                          ? "border-amber-500 bg-amber-100 text-amber-800"
+                          ? "border-amber-500 bg-amber-200 text-amber-900"
                           : "border-amber-200 bg-white text-amber-700 hover:border-amber-400"
                       )}>
                       <span className="text-xs font-bold">{axles} eixos</span>
@@ -337,6 +334,19 @@ export default function CalculadoraFrete() {
                       <span className="text-[9px] text-amber-500 mt-0.5">{cat}</span>
                     </button>
                   ))}
+                  {/* Chip especial para Moto (Cat. 1, 0.5×) */}
+                  <button
+                    onClick={() => { setForm(p => ({ ...p, vehicleType: "Moto", customAxles: "2" })); setRoutes([]); }}
+                    className={cn(
+                      "flex flex-col items-center px-2.5 py-1.5 rounded-xl border text-center transition",
+                      form.vehicleType === "Moto"
+                        ? "border-amber-500 bg-amber-200 text-amber-900"
+                        : "border-amber-200 bg-white text-amber-700 hover:border-amber-400"
+                    )}>
+                    <span className="text-xs font-bold">Moto</span>
+                    <span className="text-[9px] font-semibold leading-none mt-0.5">2 eixos</span>
+                    <span className="text-[9px] text-amber-500 mt-0.5">Cat.1 · 0.5×</span>
+                  </button>
                 </div>
 
                 <p className="text-[10px] text-amber-700">
