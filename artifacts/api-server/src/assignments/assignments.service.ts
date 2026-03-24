@@ -47,6 +47,8 @@ export class AssignmentsService {
       proposalId: dto.proposalId,
       transportadoraId,
       motoristaId: dto.motoristaId,
+      transportadoraName: caller.company ?? caller.name,
+      motoristaName: 'Pendente',
       value: dto.value ? Number(dto.value) : null,
       message: dto.message ?? null,
       status: 'pending',

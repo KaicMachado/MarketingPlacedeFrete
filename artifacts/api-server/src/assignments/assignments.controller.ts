@@ -18,7 +18,7 @@ export class AssignmentsController {
 
   @Post()
   create(@Body() body: any, @Request() req: any) {
-    return this.assignmentsService.createAssignment(req.user.id, body);
+    return this.assignmentsService.create(body, req.user.id);
   }
 
   @Get()
@@ -33,11 +33,11 @@ export class AssignmentsController {
 
   @Post(':id/accept')
   accept(@Param('id') id: string, @Request() req: any) {
-    return this.assignmentsService.respondAssignment(id, req.user.id, 'accept');
+    return this.assignmentsService.acceptAssignment(id, req.user.id);
   }
 
   @Post(':id/reject')
   reject(@Param('id') id: string, @Request() req: any) {
-    return this.assignmentsService.respondAssignment(id, req.user.id, 'reject');
+    return this.assignmentsService.rejectAssignment(id, req.user.id);
   }
 }
