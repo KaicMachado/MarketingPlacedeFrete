@@ -61,13 +61,41 @@ export class CargosService {
     return cargo;
   }
 
-  async listCargos(status?: string) {
-    if (status) {
-      return db.select().from(cargosTable)
-        .where(eq(cargosTable.status, status as any))
-        .orderBy(desc(cargosTable.createdAt));
+  async listCargos(filters?: {
+    status?: string;
+    vehicleType?: string;
+    bodyType?: string;
+    originState?: string;
+    destinationState?: string;
+    search?: string;
+    negotiable?: string;
+    urgent?: string;
+  }) {
+    const conditions: any[] = [];
+
+    const status = filters?.status ?? 'open';
+    conditions.push(eq(cargosTable.status, status as any));
+
+    if (filters?.vehicleType) conditions.push(eq(cargosTable.vehicleType, filters.vehicleType));
+    if (filters?.bodyType) conditions.push(eq(cargosTable.bodyType, filters.bodyType));
+    if (filters?.negotiable === '1') conditions.push(eq(cargosTable.freightNegotiable, 1));
+    if (filters?.urgent === '1') conditions.push(eq(cargosTable.isUrgent, 1));
+
+    if (filters?.originState) conditions.push(ilike(cargosTable.origin, `%${filters.originState}%`));
+    if (filters?.destinationState) conditions.push(ilike(cargosTable.destination, `%${filters.destinationState}%`));
+
+    if (filters?.search) {
+      const term = `%${filters.search}%`;
+      conditions.push(or(
+        ilike(cargosTable.title, term),
+        ilike(cargosTable.origin, term),
+        ilike(cargosTable.destination, term),
+      ));
     }
-    return db.select().from(cargosTable).orderBy(desc(cargosTable.createdAt));
+
+    return db.select().from(cargosTable)
+      .where(and(...conditions))
+      .orderBy(desc(cargosTable.isUrgent), desc(cargosTable.createdAt));
   }
 
   async getMyCargos(userId: string) {

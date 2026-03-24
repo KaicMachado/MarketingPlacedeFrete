@@ -22,8 +22,17 @@ export class CargosController {
   constructor(@Inject(CargosService) private cargosService: CargosService) {}
 
   @Get()
-  listCargos(@Query('status') status?: string) {
-    return this.cargosService.listCargos(status);
+  listCargos(
+    @Query('status') status?: string,
+    @Query('vehicleType') vehicleType?: string,
+    @Query('bodyType') bodyType?: string,
+    @Query('originState') originState?: string,
+    @Query('destinationState') destinationState?: string,
+    @Query('search') search?: string,
+    @Query('negotiable') negotiable?: string,
+    @Query('urgent') urgent?: string,
+  ) {
+    return this.cargosService.listCargos({ status, vehicleType, bodyType, originState, destinationState, search, negotiable, urgent });
   }
 
   @Get('my')
