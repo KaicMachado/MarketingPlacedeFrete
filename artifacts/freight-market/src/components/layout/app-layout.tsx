@@ -21,6 +21,7 @@ import {
   Users,
   KeyRound,
   Receipt,
+  Calculator,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { motion, AnimatePresence } from "framer-motion";
@@ -92,6 +93,12 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
       badge: user.role === "motorista" ? notif.pendingAssignments : 0,
     },
     { label: "Quadro de Fretes", href: "/freight-board", icon: LayoutGrid, roles: ["motorista"], description: "Fretes anunciados pelas transportadoras" },
+
+    // Calculadora (transportadora e motorista)
+    {
+      label: "Calculadora de Frete", href: "/calculadora-frete", icon: Calculator, roles: ["transportadora"],
+      description: "Precificação + conformidade ANTT",
+    },
 
     // Transportadora: portal de anúncios
     {

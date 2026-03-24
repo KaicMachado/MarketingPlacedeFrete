@@ -1,0 +1,229 @@
+import { Injectable, Inject, BadRequestException } from '@nestjs/common';
+import { getAnttMinimumPerKm, BASE_COST_PER_KM, ANTT_TABLE, VEHICLE_CAPACITY_TONS, ICMS_RATES } from './antt-table.js';
+
+export interface FreightCalculatorInput {
+  origin: string;
+  destination: string;
+  distanceKm: number;
+  cargoType: string;
+  weightKg: number;
+  volumeM3?: number;
+  vehicleType: string;
+  operationType: 'lotacao' | 'fracionado';
+  // Custos adicionais
+  tollValue?: number;
+  insurancePercent?: number;
+  grisPercent?: number;
+  adValoremPercent?: number;
+  cargoValue?: number;
+  adminFee?: number;
+  // Impostos
+  applyIcms?: boolean;
+  icmsPercent?: number;
+  applyIss?: boolean;
+  issPercent?: number;
+  applyPisCofins?: boolean;
+  pisCofinsPercent?: number;
+  // Frete perigoso
+  isDangerousCargo?: boolean;
+  // Margem desejada
+  desiredMarginPercent?: number;
+}
+
+export interface FreightModel {
+  name: string;
+  description: string;
+  baseValue: number;
+  isBelowAntt: boolean;
+}
+
+export interface FreightCalculatorResult {
+  // Modelos calculados
+  models: FreightModel[];
+  // Mínimo ANTT
+  anttMinimum: number;
+  anttCostPerKm: number;
+  // Modelo recomendado
+  recommendedModel: FreightModel;
+  // Custos adicionais
+  tollValue: number;
+  insuranceValue: number;
+  grisValue: number;
+  adValoremValue: number;
+  adminFee: number;
+  totalAdditional: number;
+  // Impostos
+  icmsValue: number;
+  issValue: number;
+  pisCofinsValue: number;
+  totalTaxes: number;
+  // Totais
+  subtotalBeforeTaxes: number;
+  totalGross: number;
+  totalNet: number;
+  // Peso cubado
+  cubedWeightKg: number;
+  effectiveWeightKg: number;
+  // Capacidade do veículo
+  vehicleCapacityTons: number;
+  loadFactor: number;
+  // Sugestão de preço ideal
+  suggestedPrice: number;
+  profitMarginPercent: number;
+  // Info ANTT
+  anttFaixa: string;
+}
+
+const FATOR_CUBAGEM = 300; // 1m³ = 300kg (padrão rodoviário)
+
+@Injectable()
+export class FreightCalculatorService {
+
+  calculate(input: FreightCalculatorInput): FreightCalculatorResult {
+    const {
+      distanceKm: km, weightKg: weight, volumeM3 = 0,
+      vehicleType, operationType, cargoType,
+      tollValue = 0, insurancePercent = 0, grisPercent = 0,
+      adValoremPercent = 0, cargoValue = 0, adminFee = 0,
+      applyIcms = true, applyIss = false, applyPisCofins = false,
+      issPercent = 2.5, pisCofinsPercent = 3.65,
+      isDangerousCargo = false,
+      desiredMarginPercent = 15,
+    } = input;
+
+    if (!km || km <= 0) throw new BadRequestException('Distância deve ser maior que zero');
+    if (!weight || weight <= 0) throw new BadRequestException('Peso deve ser maior que zero');
+    if (!vehicleType) throw new BadRequestException('Tipo de veículo é obrigatório');
+
+    // ── Peso cubado ──────────────────────────────────────────────
+    const cubedWeight = volumeM3 > 0 ? volumeM3 * FATOR_CUBAGEM : 0;
+    const effectiveWeight = Math.max(weight, cubedWeight);
+
+    // ── ANTT ─────────────────────────────────────────────────────
+    let anttPerKm = getAnttMinimumPerKm(vehicleType, km);
+    if (isDangerousCargo) anttPerKm *= 1.30;
+
+    const anttMinimum = anttPerKm * km;
+
+    // Determinar faixa ANTT
+    const faixa = ANTT_TABLE.find(r => km >= r.minKm && km <= r.maxKm) ?? ANTT_TABLE[ANTT_TABLE.length - 1];
+    const anttFaixa = `${faixa.minKm}–${faixa.maxKm === 99999 ? '∞' : faixa.maxKm} km`;
+
+    // ── Modelo 1: Frete por KM ───────────────────────────────────
+    const baseCostPerKm = BASE_COST_PER_KM[vehicleType] ?? 4.10;
+    const freteKm = baseCostPerKm * km;
+
+    // ── Modelo 2: Frete por Peso ─────────────────────────────────
+    const valorPorKg = operationType === 'lotacao' ? 0.28 : 0.45;
+    const fretePeso = effectiveWeight * valorPorKg;
+
+    // ── Modelo 3: Frete por Cubagem ───────────────────────────────
+    const freteCubagem = cubedWeight > 0 ? cubedWeight * valorPorKg : 0;
+
+    // ── Modelo 4: Mínimo ANTT ─────────────────────────────────────
+    const freteAntt = anttMinimum;
+
+    // ── Modelo 5: Frete Final (maior entre calculado e ANTT) ──────
+    const baseCalculado = Math.max(freteKm, fretePeso, freteCubagem > 0 ? freteCubagem : 0);
+    const freteFinal = Math.max(baseCalculado, anttMinimum);
+
+    const models: FreightModel[] = [
+      {
+        name: 'Por KM',
+        description: `${km.toLocaleString('pt-BR')} km × R$ ${baseCostPerKm.toFixed(2)}/km`,
+        baseValue: Math.round(freteKm * 100) / 100,
+        isBelowAntt: freteKm < anttMinimum,
+      },
+      {
+        name: 'Por Peso',
+        description: `${effectiveWeight.toLocaleString('pt-BR')} kg × R$ ${valorPorKg.toFixed(2)}/kg`,
+        baseValue: Math.round(fretePeso * 100) / 100,
+        isBelowAntt: fretePeso < anttMinimum,
+      },
+      ...(cubedWeight > 0 ? [{
+        name: 'Por Cubagem',
+        description: `${volumeM3}m³ → ${cubedWeight.toLocaleString('pt-BR')} kg cubados × R$ ${valorPorKg.toFixed(2)}/kg`,
+        baseValue: Math.round(freteCubagem * 100) / 100,
+        isBelowAntt: freteCubagem < anttMinimum,
+      }] : []),
+      {
+        name: 'Mínimo ANTT',
+        description: `R$ ${anttPerKm.toFixed(2)}/km × ${km.toLocaleString('pt-BR')} km (tabela oficial)`,
+        baseValue: Math.round(freteAntt * 100) / 100,
+        isBelowAntt: false,
+      },
+      {
+        name: 'Frete Final',
+        description: 'Maior valor entre todos os modelos (garante conformidade legal)',
+        baseValue: Math.round(freteFinal * 100) / 100,
+        isBelowAntt: false,
+      },
+    ];
+
+    // Modelo recomendado = Frete Final
+    const recommendedModel = models[models.length - 1];
+    const baseForAdditionals = recommendedModel.baseValue;
+
+    // ── Custos adicionais ─────────────────────────────────────────
+    const calcInsurance = (insurancePercent / 100) * (cargoValue || baseForAdditionals);
+    const calcGris = (grisPercent / 100) * (cargoValue || baseForAdditionals);
+    const calcAdValorem = (adValoremPercent / 100) * (cargoValue || baseForAdditionals);
+    const totalAdditional = tollValue + calcInsurance + calcGris + calcAdValorem + adminFee;
+    const subtotalBeforeTaxes = baseForAdditionals + totalAdditional;
+
+    // ── ICMS ──────────────────────────────────────────────────────
+    // Derivar estado destino para ICMS
+    const destUF = input.destination?.slice(-2).toUpperCase() ?? 'SP';
+    const icmsRate = applyIcms ? (input.icmsPercent ?? ICMS_RATES[destUF] ?? 12) : 0;
+    // ICMS sobre frete: calc = base / (1 - aliq) - base
+    const icmsValue = applyIcms
+      ? subtotalBeforeTaxes / (1 - icmsRate / 100) - subtotalBeforeTaxes
+      : 0;
+
+    const issValue = applyIss ? subtotalBeforeTaxes * (issPercent / 100) : 0;
+    const pisCofinsValue = applyPisCofins ? subtotalBeforeTaxes * (pisCofinsPercent / 100) : 0;
+    const totalTaxes = icmsValue + issValue + pisCofinsValue;
+
+    const totalGross = subtotalBeforeTaxes + totalTaxes;
+    const totalNet = totalGross - totalTaxes;
+
+    // ── Capacidade e aproveitamento ───────────────────────────────
+    const capacityTons = VEHICLE_CAPACITY_TONS[vehicleType] ?? 14;
+    const loadFactor = Math.min((effectiveWeight / 1000) / capacityTons, 1);
+
+    // ── Preço sugerido (inclui margem) ───────────────────────────
+    const suggestedPrice = totalGross * (1 + desiredMarginPercent / 100);
+    const profitMarginPercent = desiredMarginPercent;
+
+    return {
+      models,
+      anttMinimum: Math.round(anttMinimum * 100) / 100,
+      anttCostPerKm: Math.round(anttPerKm * 100) / 100,
+      anttFaixa,
+      recommendedModel,
+      tollValue,
+      insuranceValue: Math.round(calcInsurance * 100) / 100,
+      grisValue: Math.round(calcGris * 100) / 100,
+      adValoremValue: Math.round(calcAdValorem * 100) / 100,
+      adminFee,
+      totalAdditional: Math.round(totalAdditional * 100) / 100,
+      icmsValue: Math.round(icmsValue * 100) / 100,
+      issValue: Math.round(issValue * 100) / 100,
+      pisCofinsValue: Math.round(pisCofinsValue * 100) / 100,
+      totalTaxes: Math.round(totalTaxes * 100) / 100,
+      subtotalBeforeTaxes: Math.round(subtotalBeforeTaxes * 100) / 100,
+      totalGross: Math.round(totalGross * 100) / 100,
+      totalNet: Math.round(totalNet * 100) / 100,
+      cubedWeightKg: Math.round(cubedWeight * 100) / 100,
+      effectiveWeightKg: Math.round(effectiveWeight * 100) / 100,
+      vehicleCapacityTons: capacityTons,
+      loadFactor: Math.round(loadFactor * 1000) / 10,
+      suggestedPrice: Math.round(suggestedPrice * 100) / 100,
+      profitMarginPercent,
+    };
+  }
+
+  getAnttTable() {
+    return { table: ANTT_TABLE, updatedAt: '2024-01-01', resolution: 'ANTT 6.442/2021' };
+  }
+}

@@ -1,0 +1,158 @@
+Atue como um engenheiro de software sênior e especialista em logística e precificação de transporte rodoviário no Brasil.
+
+Quero que você desenvolva um sistema completo de cálculo de frete rodoviário, integrado com dados públicos da ANTT (tabela de frete mínimo), utilizando múltiplos modelos modernos de precificação.
+
+---
+
+# 🎯 OBJETIVO
+
+Criar uma calculadora de frete inteligente que:
+
+- Calcule o valor mínimo obrigatório baseado na ANTT
+- Permita simulação com diferentes modelos de cálculo
+- Considere custos reais do transporte
+- Seja utilizável dentro de um marketplace logístico
+
+---
+
+# ⚖️ CONFORMIDADE LEGAL
+
+O sistema deve:
+
+- Utilizar como base a tabela de pisos mínimos da ANTT
+- Permitir atualização automática (ou simulada via API/JSON)
+- Garantir que o valor final nunca fique abaixo do mínimo legal
+
+---
+
+# 📊 ENTRADAS DO USUÁRIO
+
+O sistema deve receber:
+
+- Origem (cidade/estado)
+- Destino (cidade/estado)
+- Distância (km)
+- Tipo de carga
+- Peso (kg)
+- Volume (m³)
+- Tipo de veículo
+- Tipo de operação (lotação ou fracionado)
+
+---
+
+# 🧠 MODELOS DE CÁLCULO
+
+Implementar múltiplos modelos:
+
+## 1. Frete por KM
+valor = km * custo_por_km
+
+## 2. Frete por Peso
+valor = peso * valor_por_kg
+
+## 3. Frete por Cubagem
+volume convertido em peso cubado:
+peso_cubado = volume * fator_cubagem
+
+valor = peso_cubado * valor_por_kg
+
+## 4. Frete mínimo ANTT
+- Calcular com base na tabela oficial
+- Usar tipo de carga e km
+
+## 5. Frete final
+valor_final = maior entre:
+- valor calculado
+- valor mínimo ANTT
+
+---
+
+# 💰 CUSTOS ADICIONAIS
+
+Permitir inclusão de:
+
+- Pedágio
+- Seguro de carga
+- GRIS (Gerenciamento de risco)
+- AdValorem (% sobre valor da carga)
+- Despesas administrativas
+
+---
+
+# 🧾 IMPOSTOS E TRIBUTOS
+
+Permitir configurar:
+
+- ICMS (% por estado)
+- ISS (se aplicável)
+- PIS/COFINS
+- Taxas adicionais
+
+O sistema deve:
+- Permitir ativar/desativar impostos
+- Mostrar valor bruto e líquido
+
+---
+
+# 📈 RESULTADO DO CÁLCULO
+
+Exibir:
+
+- Valor base por modelo
+- Valor mínimo ANTT
+- Custos adicionais
+- Impostos
+- Valor total do frete
+
+---
+
+# 🎨 INTERFACE
+
+Criar interface moderna com:
+
+- Inputs organizados
+- Seletores de tipo de carga e veículo
+- Exibição clara dos cálculos
+- Simulação em tempo real
+
+---
+
+# 🔌 INTEGRAÇÕES
+
+- Simular API da ANTT (JSON ou mock)
+- Estrutura preparada para integração real futura
+
+---
+
+# 🧠 DIFERENCIAIS
+
+- Sugestão automática de preço ideal
+- Comparação entre modelos
+- Destaque se valor está abaixo do mínimo legal
+- Indicador de margem de lucro
+
+---
+
+# 📦 ENTREGAS
+
+Quero que você gere:
+
+1. Lógica completa de cálculo (funções)
+2. Estrutura de dados da tabela ANTT
+3. Backend (API de cálculo)
+4. Interface frontend da calculadora
+5. Exemplo de uso com dados reais
+
+---
+
+# ⚠️ REGRAS
+
+- Código limpo e modular
+- Separar lógica de negócio
+- Preparado para escalar
+- Fácil integração com marketplace
+
+---
+
+Comece criando a lógica de cálculo e estrutura da tabela ANTT.
+Depois implemente backend e frontend da calculadora.

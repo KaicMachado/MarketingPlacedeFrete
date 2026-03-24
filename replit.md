@@ -4,6 +4,18 @@
 
 Plataforma completa de marketplace de fretes com autenticação JWT, três tipos de usuários, publicação de cargas, propostas, atribuições e chat em tempo real.
 
+## Calculadora de Frete (FreightCalculatorModule)
+
+- **Backend**: `POST /api/freight-calculator/calculate` + `GET /api/freight-calculator/antt-table`
+- **Tabela ANTT**: `antt-table.ts` — Resolução 6.442/2021, 6 faixas de km × 6 tipos de veículo (tipoI–VI)
+- **5 modelos**: Por KM, Por Peso, Por Cubagem, Mínimo ANTT, Frete Final (maior de todos = conformidade legal)
+- **Custos**: Pedágio, Seguro de Carga, GRIS, Ad Valorem, Despesas Administrativas
+- **Impostos**: ICMS (por alíquota, calculado por dentro), ISS, PIS/COFINS — toggle individual
+- **Peso cubado**: fator 300 kg/m³; efetivo = max(peso físico, peso cubado)
+- **Aproveitamento**: loadFactor = efectiveWeight / capacidade do veículo
+- **Preço sugerido**: totalGross × (1 + margem%)
+- **Frontend**: `/calculadora-frete` — layout 3/2 colunas, seções colapsáveis, resultado ao vivo lado direito
+
 ## Regras de Comunicação (Critical)
 
 - **Embarcador ↔ Transportadora**: Negociação via propostas + chat de proposta. Embarcador publica cargas, transportadora envia proposta, embarcador aceita.
