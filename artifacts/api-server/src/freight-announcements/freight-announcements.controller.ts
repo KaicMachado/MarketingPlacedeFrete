@@ -7,6 +7,7 @@ import {
   UseGuards,
   Request,
   Patch,
+  Inject,
 } from '@nestjs/common';
 import { FreightAnnouncementsService } from './freight-announcements.service.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
@@ -14,7 +15,7 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 @Controller('freight-announcements')
 @UseGuards(JwtAuthGuard)
 export class FreightAnnouncementsController {
-  constructor(private readonly service: FreightAnnouncementsService) {}
+  constructor(@Inject(FreightAnnouncementsService) private readonly service: FreightAnnouncementsService) {}
 
   @Post()
   create(@Body() dto: any, @Request() req: any) {

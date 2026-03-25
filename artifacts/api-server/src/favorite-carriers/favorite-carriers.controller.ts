@@ -1,11 +1,11 @@
-import { Controller, Get, Post, Param, UseGuards, Request } from '@nestjs/common';
+import { Controller, Get, Post, Param, UseGuards, Request, Inject } from '@nestjs/common';
 import { FavoriteCarriersService } from './favorite-carriers.service.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 
 @Controller('favorite-carriers')
 @UseGuards(JwtAuthGuard)
 export class FavoriteCarriersController {
-  constructor(private svc: FavoriteCarriersService) {}
+  constructor(@Inject(FavoriteCarriersService) private svc: FavoriteCarriersService) {}
 
   @Get()
   getCompleted(@Request() req: any) {

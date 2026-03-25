@@ -1,11 +1,11 @@
-import { Controller, Get, Post, Patch, Delete, Body, Param, UseGuards, Request, ForbiddenException } from '@nestjs/common';
+import { Controller, Get, Post, Patch, Delete, Body, Param, UseGuards, Request, ForbiddenException, Inject } from '@nestjs/common';
 import { CollaboratorsService } from './collaborators.service.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 
 @Controller('collaborators')
 @UseGuards(JwtAuthGuard)
 export class CollaboratorsController {
-  constructor(private svc: CollaboratorsService) {}
+  constructor(@Inject(CollaboratorsService) private svc: CollaboratorsService) {}
 
   private checkEmbarcador(req: any) {
     if (req.user.role !== 'embarcador') throw new ForbiddenException('Apenas embarcadores podem gerenciar colaboradores');
