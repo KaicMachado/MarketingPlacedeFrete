@@ -4,6 +4,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { fetchOSRMRoutes, type RouteInfo, type GeoPoint, getAxleCategory } from "@/lib/route-utils";
 import { getAlertsForRoute, VEHICLE_AXLES } from "@/lib/route-alerts";
 import type { CityResult } from "@/components/city-autocomplete";
+import { ErrorBoundary } from "@/components/ui/error-boundary";
 import {
   Calculator, Truck, Package, Navigation, DollarSign, ShieldCheck,
   AlertTriangle, CheckCircle2, TrendingUp, ChevronDown, ChevronUp,
@@ -25,8 +26,14 @@ const CARGO_TYPES = [
   "Papel / Celulose","Madeira","Veículos","Outros",
 ];
 
-function fmtCurrency(v: number) { return v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" }); }
-function fmtNumber(v: number, d = 2) { return v.toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d }); }
+function fmtCurrency(v: number) {
+  if (!isFinite(v) || isNaN(v)) return "R$ –";
+  return v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+}
+function fmtNumber(v: number, d = 2) {
+  if (!isFinite(v) || isNaN(v)) return "–";
+  return v.toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d });
+}
 
 function Label({ children, tip }: { children: React.ReactNode; tip?: string }) {
   return (
@@ -406,15 +413,23 @@ export default function CalculadoraFrete() {
               {/* Map */}
               {routes.length > 0 && (
                 <div className="h-72 rounded-2xl overflow-hidden border border-border shadow-sm">
-                  <Suspense fallback={<div className="w-full h-full bg-muted animate-pulse flex items-center justify-center"><Loader2 className="w-6 h-6 animate-spin text-muted-foreground" /></div>}>
-                    <RouteMap
-                      origin={originGeo ? { lat: originGeo.lat, lng: originGeo.lng, label: originGeo.label } : null}
-                      destination={destGeo ? { lat: destGeo.lat, lng: destGeo.lng, label: destGeo.label } : null}
-                      routes={routes}
-                      selectedRoute={selectedRoute}
-                      onSelectRoute={handleSelectRoute}
-                    />
-                  </Suspense>
+                  <ErrorBoundary fallback={
+                    <div className="w-full h-full bg-amber-50 flex flex-col items-center justify-center gap-2 text-amber-700">
+                      <AlertTriangle className="w-6 h-6" />
+                      <p className="text-sm font-semibold">Mapa indisponível</p>
+                      <p className="text-xs text-amber-600">A rota foi calculada com sucesso</p>
+                    </div>
+                  }>
+                    <Suspense fallback={<div className="w-full h-full bg-muted animate-pulse flex items-center justify-center"><Loader2 className="w-6 h-6 animate-spin text-muted-foreground" /></div>}>
+                      <RouteMap
+                        origin={originGeo ? { lat: originGeo.lat, lng: originGeo.lng, label: originGeo.label } : null}
+                        destination={destGeo ? { lat: destGeo.lat, lng: destGeo.lng, label: destGeo.label } : null}
+                        routes={routes}
+                        selectedRoute={selectedRoute}
+                        onSelectRoute={handleSelectRoute}
+                      />
+                    </Suspense>
+                  </ErrorBoundary>
                 </div>
               )}
 
