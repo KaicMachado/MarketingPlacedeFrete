@@ -56,32 +56,6 @@ interface CityAutocompleteProps {
   onClear?: () => void;
 }
 
-interface PhotonFeature {
-  geometry: { coordinates: [number, number] };
-  properties: {
-    name?: string; city?: string; municipality?: string; state?: string;
-    country?: string; countrycode?: string; type?: string; osm_id?: number;
-  };
-}
-
-// ─── Helpers ─────────────────────────────────────────────────────────────────
-function toUF(stateName?: string): string {
-  if (!stateName) return "";
-  return STATE_TO_UF[stateName] ?? stateName.slice(0, 2).toUpperCase();
-}
-
-function featureToResult(f: PhotonFeature): CityResult | null {
-  const p = f.properties;
-  if (p.countrycode?.toUpperCase() !== "BR") return null;
-  const cityName = p.name ?? p.city ?? p.municipality ?? "";
-  if (!cityName) return null;
-  const stateName = p.state ?? "";
-  const uf = toUF(stateName);
-  const label = uf ? `${cityName}, ${uf}` : cityName;
-  const [lng, lat] = f.geometry.coordinates;
-  return { lat: String(lat), lon: String(lng), label, cityName, stateName, uf };
-}
-
 // Destaca trechos que batem com a query
 function HighlightMatch({ text, query }: { text: string; query: string }) {
   if (!query.trim()) return <>{text}</>;
@@ -144,28 +118,12 @@ export default function CityAutocomplete({
     if (abortRef.current) abortRef.current.abort();
     abortRef.current = new AbortController();
     setLoading(true);
+    setNetworkError(false);
     try {
-      // Expande sigla de estado para o nome completo
-      const ufQuery = UF_TO_STATE[trimmed.toUpperCase()];
-      const searchTerm = ufQuery ? ufQuery : trimmed;
-      const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(searchTerm)}&lang=pt&limit=12&bbox=-73.9872,-33.7683,-34.7299,5.2718`;
+      const url = `/api/cities/search?q=${encodeURIComponent(trimmed)}`;
       const res = await fetch(url, { signal: abortRef.current.signal });
-      const data: { features: PhotonFeature[] } = await res.json();
-
-      const seen = new Set<string>();
-      const items: CityResult[] = [];
-      const CITY_TYPES = new Set(["city","town","village","municipality","borough","suburb","locality","hamlet","district"]);
-
-      for (const f of data.features ?? []) {
-        const r = featureToResult(f);
-        if (!r) continue;
-        const t = f.properties.type?.toLowerCase() ?? "";
-        if (!CITY_TYPES.has(t)) continue;
-        if (seen.has(r.label)) continue;
-        seen.add(r.label);
-        items.push(r);
-        if (items.length >= 8) break;
-      }
+      if (!res.ok) throw new Error(`status ${res.status}`);
+      const items: CityResult[] = await res.json();
       setResults(items);
       setOpen(items.length > 0);
       setActiveIdx(-1);
