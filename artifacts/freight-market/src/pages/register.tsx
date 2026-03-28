@@ -16,7 +16,7 @@ import { cn, getAuthOptions } from "@/lib/utils";
 import { useRef, useState } from "react";
 
 const CNH_CATEGORIES = ["A", "B", "AB", "C", "D", "E", "AC", "AD", "AE"];
-const VEHICLE_TYPES = ["Moto","Van / Furgão","Caminhão 3/4","Caminhão Toco","Caminhão Truck","Carreta Simples","Carreta Bitrem","Utilitário"];
+const VEHICLE_TYPES = ["Moto","Van / Furgão","Caminhão 3/4","Caminhão Toco","Truck (3 eixos)","Carreta Simples","Carreta Bitrem","Utilitário"];
 const STATES = ["AC","AL","AP","AM","BA","CE","DF","ES","GO","MA","MT","MS","MG","PA","PB","PR","PE","PI","RJ","RN","RS","RO","RR","SC","SP","SE","TO"];
 const SEGMENTS = ["Agronegócio","Alimentos e Bebidas","Automotivo","Construção Civil","E-commerce","Farmacêutico","Químico e Petroquímico","Siderurgia e Metalurgia","Têxtil e Confecções","Varejo","Outro"];
 

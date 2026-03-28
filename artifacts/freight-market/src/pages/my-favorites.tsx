@@ -26,7 +26,7 @@ interface FavoritedCargo {
 }
 
 const VEHICLE_LABELS: Record<string, string> = {
-  truck: "Caminhão", van: "Van / Utilitário", semi: "Carreta",
+  truck: "Truck (3 eixos)", van: "Van / Utilitário", semi: "Carreta",
   refrigerated: "Refrigerado", flatbed: "Prancha", tanker: "Tanque", any: "Qualquer",
 };
 
