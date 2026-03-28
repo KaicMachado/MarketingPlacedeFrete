@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 
 const VEHICLE_TYPES = [
-  "VUC","Toco","Truck","Bitruck","Carreta","Carreta LS",
+  "VUC","Toco","Truck (3 eixos)","Bitruck","Carreta","Carreta LS",
   "Bi-trem","Vanderleia","Romeu e Julieta","Van / Utilitário","Moto",
 ];
 

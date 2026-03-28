@@ -120,7 +120,7 @@ function estimateStatesAlongRoute(geometry: [number, number][], fromUF?: string,
 export function estimateTolls(
   distanceKm: number,
   ufs: string[],
-  vehicleType: string = "Truck",
+  vehicleType: string = "Truck (3 eixos)",
   customAxles?: number
 ): TollEstimate {
   if (ufs.length === 0) ufs = ["SP"];
@@ -199,7 +199,7 @@ async function fetchOSRM(serverBase: string, from: GeoPoint, to: GeoPoint): Prom
 export async function fetchOSRMRoutes(
   from: GeoPoint,
   to: GeoPoint,
-  vehicleType: string = "Truck",
+  vehicleType: string = "Truck (3 eixos)",
   customAxles?: number
 ): Promise<RouteInfo[]> {
   let lastError: Error = new Error("Falha ao calcular rota");
