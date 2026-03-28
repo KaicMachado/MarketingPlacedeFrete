@@ -25,6 +25,7 @@ export interface TollEstimate {
   multiplier: number;
   baseValuePerToll: number;
   details: { name: string; uf: string; baseValue: number; adjustedValue: number }[];
+  source?: "overpass" | "estimate";
 }
 
 export interface FiscalPostEstimate {
