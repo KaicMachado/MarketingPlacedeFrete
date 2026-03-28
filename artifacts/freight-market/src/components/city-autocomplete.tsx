@@ -1,7 +1,9 @@
-import { useState, useRef, useEffect, useCallback } from "react";
-import { Search, Loader2, MapPin, X, Building2 } from "lucide-react";
+import { useState, useRef, useEffect, useCallback, useMemo } from "react";
+import { Loader2, MapPin, X, Building2, Search, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { motion, AnimatePresence } from "framer-motion";
 
+// ─── Mapa UF ──────────────────────────────────────────────────────────────────
 const STATE_TO_UF: Record<string, string> = {
   "Acre": "AC", "Alagoas": "AL", "Amapá": "AP", "Amazonas": "AM",
   "Bahia": "BA", "Ceará": "CE", "Distrito Federal": "DF",
@@ -11,7 +13,30 @@ const STATE_TO_UF: Record<string, string> = {
   "Piauí": "PI", "Rio de Janeiro": "RJ", "Rio Grande do Norte": "RN",
   "Rio Grande do Sul": "RS", "Rondônia": "RO", "Roraima": "RR",
   "Santa Catarina": "SC", "São Paulo": "SP", "Sergipe": "SE",
-  "Tocantins": "TO"
+  "Tocantins": "TO",
+};
+
+const UF_TO_STATE: Record<string, string> = Object.fromEntries(
+  Object.entries(STATE_TO_UF).map(([k, v]) => [v, k])
+);
+
+// Cores por região
+const UF_COLOR: Record<string, string> = {
+  AC:"bg-emerald-100 text-emerald-700", AM:"bg-emerald-100 text-emerald-700",
+  AP:"bg-emerald-100 text-emerald-700", PA:"bg-emerald-100 text-emerald-700",
+  RO:"bg-emerald-100 text-emerald-700", RR:"bg-emerald-100 text-emerald-700",
+  TO:"bg-emerald-100 text-emerald-700",
+  AL:"bg-orange-100 text-orange-700", BA:"bg-orange-100 text-orange-700",
+  CE:"bg-orange-100 text-orange-700", MA:"bg-orange-100 text-orange-700",
+  PB:"bg-orange-100 text-orange-700", PE:"bg-orange-100 text-orange-700",
+  PI:"bg-orange-100 text-orange-700", RN:"bg-orange-100 text-orange-700",
+  SE:"bg-orange-100 text-orange-700",
+  DF:"bg-blue-100 text-blue-700", GO:"bg-blue-100 text-blue-700",
+  MS:"bg-blue-100 text-blue-700", MT:"bg-blue-100 text-blue-700",
+  ES:"bg-violet-100 text-violet-700", MG:"bg-violet-100 text-violet-700",
+  RJ:"bg-violet-100 text-violet-700", SP:"bg-violet-100 text-violet-700",
+  PR:"bg-rose-100 text-rose-700", RS:"bg-rose-100 text-rose-700",
+  SC:"bg-rose-100 text-rose-700",
 };
 
 export interface CityResult {
@@ -34,17 +59,12 @@ interface CityAutocompleteProps {
 interface PhotonFeature {
   geometry: { coordinates: [number, number] };
   properties: {
-    name?: string;
-    city?: string;
-    municipality?: string;
-    state?: string;
-    country?: string;
-    countrycode?: string;
-    type?: string;
-    osm_id?: number;
+    name?: string; city?: string; municipality?: string; state?: string;
+    country?: string; countrycode?: string; type?: string; osm_id?: number;
   };
 }
 
+// ─── Helpers ─────────────────────────────────────────────────────────────────
 function toUF(stateName?: string): string {
   if (!stateName) return "";
   return STATE_TO_UF[stateName] ?? stateName.slice(0, 2).toUpperCase();
@@ -59,64 +79,101 @@ function featureToResult(f: PhotonFeature): CityResult | null {
   const uf = toUF(stateName);
   const label = uf ? `${cityName}, ${uf}` : cityName;
   const [lng, lat] = f.geometry.coordinates;
-  return {
-    lat: String(lat),
-    lon: String(lng),
-    label,
-    cityName,
-    stateName,
-    uf,
-  };
+  return { lat: String(lat), lon: String(lng), label, cityName, stateName, uf };
 }
 
-export default function CityAutocomplete({ label, placeholder, value, onSelect, onClear }: CityAutocompleteProps) {
+// Destaca trechos que batem com a query
+function HighlightMatch({ text, query }: { text: string; query: string }) {
+  if (!query.trim()) return <>{text}</>;
+  const q = query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const parts = text.split(new RegExp(`(${q})`, "gi"));
+  return (
+    <>
+      {parts.map((part, i) =>
+        part.toLowerCase() === query.toLowerCase()
+          ? <mark key={i} className="bg-primary/20 text-primary font-bold rounded-sm px-px">{part}</mark>
+          : <span key={i}>{part}</span>
+      )}
+    </>
+  );
+}
+
+// ─── Component ───────────────────────────────────────────────────────────────
+export default function CityAutocomplete({
+  label, placeholder, value, onSelect, onClear,
+}: CityAutocompleteProps) {
   const [query, setQuery] = useState(value);
   const [results, setResults] = useState<CityResult[]>([]);
   const [loading, setLoading] = useState(false);
   const [open, setOpen] = useState(false);
   const [selected, setSelected] = useState(!!value);
+  const [activeIdx, setActiveIdx] = useState(-1);
+  const [networkError, setNetworkError] = useState(false);
+
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
 
+  // Sync externa
   useEffect(() => {
     if (value !== query) { setQuery(value); setSelected(!!value); }
   }, [value]);
 
+  // Fechar ao clicar fora
   useEffect(() => {
     const handler = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) setOpen(false);
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setOpen(false); setActiveIdx(-1);
+      }
     };
     document.addEventListener("mousedown", handler);
     return () => document.removeEventListener("mousedown", handler);
   }, []);
 
+  // Detecta se a query é uma UF (ex: "SP", "RJ")
+  const queriedUF = useMemo(() => {
+    const q = query.trim().toUpperCase();
+    return UF_TO_STATE[q] ? q : null;
+  }, [query]);
+
   const search = useCallback(async (q: string) => {
-    if (q.length < 2) { setResults([]); return; }
+    const trimmed = q.trim();
+    if (trimmed.length < 1) { setResults([]); setOpen(false); return; }
     if (abortRef.current) abortRef.current.abort();
     abortRef.current = new AbortController();
     setLoading(true);
     try {
-      const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&lang=pt&limit=10&bbox=-73.9872,-33.7683,-34.7299,5.2718`;
+      // Expande sigla de estado para o nome completo
+      const ufQuery = UF_TO_STATE[trimmed.toUpperCase()];
+      const searchTerm = ufQuery ? ufQuery : trimmed;
+      const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(searchTerm)}&lang=pt&limit=12&bbox=-73.9872,-33.7683,-34.7299,5.2718`;
       const res = await fetch(url, { signal: abortRef.current.signal });
       const data: { features: PhotonFeature[] } = await res.json();
 
       const seen = new Set<string>();
       const items: CityResult[] = [];
+      const CITY_TYPES = new Set(["city","town","village","municipality","borough","suburb","locality","hamlet","district"]);
+
       for (const f of data.features ?? []) {
         const r = featureToResult(f);
         if (!r) continue;
         const t = f.properties.type?.toLowerCase() ?? "";
-        if (!["city", "town", "village", "municipality", "borough", "suburb", "locality", "hamlet"].includes(t)) continue;
+        if (!CITY_TYPES.has(t)) continue;
         if (seen.has(r.label)) continue;
         seen.add(r.label);
         items.push(r);
-        if (items.length >= 6) break;
+        if (items.length >= 8) break;
       }
       setResults(items);
-      setOpen(true);
+      setOpen(items.length > 0);
+      setActiveIdx(-1);
     } catch (e: any) {
-      if (e.name !== "AbortError") setResults([]);
+      if (e.name !== "AbortError") {
+        setResults([]); setOpen(false);
+        setNetworkError(true);
+      }
     } finally {
       setLoading(false);
     }
@@ -126,8 +183,9 @@ export default function CityAutocomplete({ label, placeholder, value, onSelect, 
     const q = e.target.value;
     setQuery(q);
     setSelected(false);
+    setNetworkError(false);
     if (debounceRef.current) clearTimeout(debounceRef.current);
-    debounceRef.current = setTimeout(() => search(q), 280);
+    debounceRef.current = setTimeout(() => search(q), q.length <= 2 ? 150 : 240);
   };
 
   const handleSelect = (r: CityResult) => {
@@ -135,6 +193,7 @@ export default function CityAutocomplete({ label, placeholder, value, onSelect, 
     setSelected(true);
     setOpen(false);
     setResults([]);
+    setActiveIdx(-1);
     onSelect(r);
   };
 
@@ -142,55 +201,192 @@ export default function CityAutocomplete({ label, placeholder, value, onSelect, 
     setQuery("");
     setSelected(false);
     setResults([]);
+    setOpen(false);
+    setActiveIdx(-1);
     onClear?.();
+    inputRef.current?.focus();
   };
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (!open || results.length === 0) return;
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      setActiveIdx(i => Math.min(i + 1, results.length - 1));
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      setActiveIdx(i => Math.max(i - 1, -1));
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      if (activeIdx >= 0) handleSelect(results[activeIdx]);
+      else if (results.length === 1) handleSelect(results[0]);
+    } else if (e.key === "Escape") {
+      setOpen(false); setActiveIdx(-1);
+    }
+  };
+
+  // Scroll automático no item ativo
+  useEffect(() => {
+    if (activeIdx < 0 || !listRef.current) return;
+    const el = listRef.current.children[activeIdx] as HTMLElement;
+    el?.scrollIntoView({ block: "nearest" });
+  }, [activeIdx]);
+
+  const showSuggestion = open && results.length > 0;
 
   return (
     <div ref={containerRef} className="relative">
-      <p className="text-xs font-bold text-muted-foreground uppercase tracking-wide mb-1.5">{label}</p>
+      <p className="text-xs font-bold text-muted-foreground uppercase tracking-wide mb-1.5">
+        {label}
+      </p>
       <div className="relative">
-        <div className="absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none">
+        {/* Ícone esquerdo */}
+        <div className="absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none z-10">
           {loading
             ? <Loader2 className="w-4 h-4 text-primary animate-spin" />
-            : <MapPin className={cn("w-4 h-4", selected ? "text-primary" : "text-muted-foreground/50")} />}
+            : selected
+              ? <MapPin className="w-4 h-4 text-primary" />
+              : <Search className="w-4 h-4 text-muted-foreground/50" />}
         </div>
+
         <input
-          type="text"
+          ref={inputRef}
+          type="search"
           value={query}
+          autoComplete="new-password"
+          autoCorrect="off"
+          autoCapitalize="none"
+          spellCheck={false}
           onChange={handleChange}
           onFocus={() => { if (results.length > 0) setOpen(true); }}
-          placeholder={placeholder ?? "Digite a cidade..."}
+          onKeyDown={handleKeyDown}
+          placeholder={placeholder ?? "Digite a cidade ou UF..."}
+          aria-autocomplete="list"
+          aria-expanded={showSuggestion}
+          aria-activedescendant={activeIdx >= 0 ? `city-opt-${activeIdx}` : undefined}
+          role="combobox"
           className={cn(
-            "w-full h-11 pl-9 pr-8 rounded-xl border bg-background text-sm font-medium text-foreground placeholder:text-muted-foreground/40 focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary transition",
-            selected ? "border-primary/50 bg-primary/5" : "border-border",
+            "w-full h-11 pl-9 pr-8 rounded-xl border bg-background text-sm font-medium text-foreground",
+            "placeholder:text-muted-foreground/40 focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary transition",
+            selected ? "border-primary/60 bg-primary/5" : "border-border",
           )}
         />
+
+        {/* Limpar */}
         {query && (
-          <button onClick={handleClear} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground/50 hover:text-foreground transition">
+          <button
+            onClick={handleClear}
+            aria-label="Limpar"
+            className="absolute right-2.5 top-1/2 -translate-y-1/2 w-5 h-5 flex items-center justify-center rounded-full hover:bg-muted text-muted-foreground/50 hover:text-foreground transition">
             <X className="w-3.5 h-3.5" />
           </button>
         )}
       </div>
 
-      {open && results.length > 0 && (
-        <div className="absolute top-full left-0 right-0 mt-1.5 bg-card border border-border rounded-2xl shadow-2xl shadow-black/10 z-50 overflow-hidden">
-          {results.map((r, i) => (
-            <button key={`${r.label}-${i}`} onClick={() => handleSelect(r)}
-              className="w-full flex items-center gap-3 px-4 py-3 hover:bg-primary/5 text-left transition border-b border-border/40 last:border-0">
-              <div className="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
-                <Building2 className="w-3.5 h-3.5 text-primary" />
-              </div>
-              <div className="flex-1 min-w-0">
-                <p className="text-sm font-semibold text-foreground truncate">{r.cityName}</p>
-                <p className="text-xs text-muted-foreground">{r.stateName}{r.uf ? ` · ${r.uf}` : ""}</p>
-              </div>
-              {r.uf && (
-                <span className="text-xs font-bold text-primary bg-primary/10 px-2 py-0.5 rounded-full shrink-0">
-                  {r.uf}
-                </span>
-              )}
-            </button>
-          ))}
+      {/* Dica de busca por UF */}
+      {!selected && query.length === 0 && (
+        <p className="text-[10px] text-muted-foreground/50 mt-1 ml-1">
+          Digite cidade, ex: "Campinas" ou sigla do estado "SP"
+        </p>
+      )}
+      {!selected && queriedUF && (
+        <p className="text-[10px] text-primary/70 mt-1 ml-1">
+          Buscando cidades em <strong>{UF_TO_STATE[queriedUF]}</strong>...
+        </p>
+      )}
+
+      {/* Dropdown */}
+      <AnimatePresence>
+        {showSuggestion && (
+          <motion.div
+            initial={{ opacity: 0, y: -4, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -4, scale: 0.98 }}
+            transition={{ duration: 0.12 }}
+            className="absolute top-full left-0 right-0 mt-1.5 bg-card border border-border rounded-2xl shadow-2xl shadow-black/10 z-[100] overflow-hidden"
+            role="listbox">
+            {/* Header do dropdown */}
+            <div className="px-3 py-2 border-b border-border/60 flex items-center justify-between">
+              <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wide">
+                {results.length} cidade{results.length !== 1 ? "s" : ""} encontrada{results.length !== 1 ? "s" : ""}
+              </span>
+              <span className="text-[10px] text-muted-foreground/50">↑↓ Enter para selecionar</span>
+            </div>
+
+            <div ref={listRef} className="max-h-64 overflow-y-auto">
+              {results.map((r, i) => {
+                const isActive = i === activeIdx;
+                const ufColor = UF_COLOR[r.uf] ?? "bg-primary/10 text-primary";
+                return (
+                  <button
+                    key={`${r.label}-${i}`}
+                    id={`city-opt-${i}`}
+                    role="option"
+                    aria-selected={isActive}
+                    onClick={() => handleSelect(r)}
+                    onMouseEnter={() => setActiveIdx(i)}
+                    className={cn(
+                      "w-full flex items-center gap-3 px-4 py-2.5 text-left transition border-b border-border/30 last:border-0",
+                      isActive ? "bg-primary/8 dark:bg-primary/15" : "hover:bg-muted/50",
+                    )}>
+                    {/* Ícone */}
+                    <div className={cn(
+                      "w-8 h-8 rounded-xl flex items-center justify-center shrink-0 transition",
+                      isActive ? "bg-primary text-white" : "bg-muted text-muted-foreground",
+                    )}>
+                      <Building2 className="w-3.5 h-3.5" />
+                    </div>
+
+                    {/* Texto */}
+                    <div className="flex-1 min-w-0">
+                      <p className={cn("text-sm font-semibold truncate", isActive ? "text-primary" : "text-foreground")}>
+                        <HighlightMatch text={r.cityName} query={query.replace(/,.*/, "").trim()} />
+                      </p>
+                      <p className="text-xs text-muted-foreground truncate mt-px">
+                        <HighlightMatch text={r.stateName} query={query} />
+                      </p>
+                    </div>
+
+                    {/* Badge UF */}
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {r.uf && (
+                        <span className={cn("text-xs font-bold px-2 py-0.5 rounded-full", ufColor)}>
+                          {r.uf}
+                        </span>
+                      )}
+                      {isActive && <ChevronRight className="w-3.5 h-3.5 text-primary" />}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Loading state quando não há resultados ainda */}
+      {loading && !showSuggestion && query.length >= 1 && (
+        <div className="absolute top-full left-0 right-0 mt-1.5 bg-card border border-border rounded-2xl shadow-xl z-[100] px-4 py-3 flex items-center gap-2">
+          <Loader2 className="w-4 h-4 text-primary animate-spin shrink-0" />
+          <p className="text-sm text-muted-foreground">Buscando cidades...</p>
+        </div>
+      )}
+
+      {/* Nenhum resultado */}
+      {!loading && !networkError && open && results.length === 0 && query.length >= 2 && (
+        <div className="absolute top-full left-0 right-0 mt-1.5 bg-card border border-border rounded-2xl shadow-xl z-[100] px-4 py-3 flex items-center gap-2">
+          <MapPin className="w-4 h-4 text-muted-foreground shrink-0" />
+          <p className="text-sm text-muted-foreground">Nenhuma cidade encontrada para "<strong>{query}</strong>"</p>
+        </div>
+      )}
+
+      {/* Erro de rede */}
+      {networkError && query.length >= 1 && (
+        <div className="absolute top-full left-0 right-0 mt-1.5 bg-amber-50 border border-amber-200 rounded-2xl shadow-xl z-[100] px-4 py-3 flex items-center gap-2">
+          <MapPin className="w-4 h-4 text-amber-600 shrink-0" />
+          <div>
+            <p className="text-sm text-amber-800 font-semibold">Busca indisponível no momento</p>
+            <p className="text-xs text-amber-700">Digite a cidade e preencha a distância manualmente</p>
+          </div>
         </div>
       )}
     </div>
