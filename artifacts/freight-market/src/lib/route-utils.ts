@@ -170,37 +170,72 @@ export function estimateFiscalPosts(ufs: string[]): FiscalPostEstimate {
   };
 }
 
+const OSRM_SERVERS = [
+  "https://router.project-osrm.org",
+  "https://routing.openstreetmap.de/routed-car",
+];
+
+async function fetchWithTimeout(url: string, timeoutMs = 14000): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, { signal: controller.signal });
+    clearTimeout(timer);
+    return res;
+  } catch (e) {
+    clearTimeout(timer);
+    throw e;
+  }
+}
+
+async function fetchOSRM(serverBase: string, from: GeoPoint, to: GeoPoint): Promise<any> {
+  const coords = `${from.lng},${from.lat};${to.lng},${to.lat}`;
+  const url = `${serverBase}/route/v1/driving/${coords}?overview=full&geometries=geojson&alternatives=2&steps=false`;
+  const res = await fetchWithTimeout(url, 14000);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
+}
+
 export async function fetchOSRMRoutes(
   from: GeoPoint,
   to: GeoPoint,
   vehicleType: string = "Truck",
   customAxles?: number
 ): Promise<RouteInfo[]> {
-  const url = `https://router.project-osrm.org/route/v1/driving/${from.lng},${from.lat};${to.lng},${to.lat}?overview=full&geometries=geojson&alternatives=true&steps=false`;
+  let lastError: Error = new Error("Falha ao calcular rota");
 
-  const res = await fetch(url);
-  if (!res.ok) throw new Error("Falha ao calcular rota");
-  const data = await res.json();
-  if (data.code !== "Ok" || !data.routes?.length) throw new Error("Nenhuma rota encontrada");
+  for (const server of OSRM_SERVERS) {
+    try {
+      const data = await fetchOSRM(server, from, to);
+      if (data.code !== "Ok" || !data.routes?.length) {
+        lastError = new Error("Nenhuma rota encontrada para este trajeto");
+        continue;
+      }
 
-  return data.routes.slice(0, 3).map((r: any, idx: number) => {
-    const distKm = Math.round(r.distance / 100) / 10;
-    const durationMin = Math.round(r.duration / 60);
-    const geometry: [number, number][] = r.geometry?.coordinates ?? [];
-    const states = estimateStatesAlongRoute(geometry, from.uf, to.uf);
-    const tolls = estimateTolls(distKm, states, vehicleType, customAxles);
-    const fiscalPosts = estimateFiscalPosts(states);
+      return data.routes.slice(0, 2).map((r: any, idx: number) => {
+        const distKm = Math.round(r.distance / 100) / 10;
+        const durationMin = Math.round(r.duration / 60);
+        const geometry: [number, number][] = r.geometry?.coordinates ?? [];
+        const states = estimateStatesAlongRoute(geometry, from.uf, to.uf);
+        const tolls = estimateTolls(distKm, states, vehicleType, customAxles);
+        const fiscalPosts = estimateFiscalPosts(states);
 
-    return {
-      index: idx,
-      distanceKm: distKm,
-      durationMin,
-      geometry,
-      color: ROUTE_COLORS[idx] ?? "#6366f1",
-      label: ROUTE_LABELS[idx] ?? `Rota ${idx + 1}`,
-      tolls,
-      fiscalPosts,
-      states,
-    } as RouteInfo;
-  });
+        return {
+          index: idx,
+          distanceKm: distKm,
+          durationMin,
+          geometry,
+          color: ROUTE_COLORS[idx] ?? "#6366f1",
+          label: ROUTE_LABELS[idx] ?? `Rota ${idx + 1}`,
+          tolls,
+          fiscalPosts,
+          states,
+        } as RouteInfo;
+      });
+    } catch (e: any) {
+      lastError = new Error(e.name === "AbortError" ? "Tempo esgotado ao calcular rota (tente novamente)" : (e.message ?? "Erro ao conectar ao servidor de rotas"));
+    }
+  }
+
+  throw lastError;
 }

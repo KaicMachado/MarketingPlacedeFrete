@@ -17,6 +17,9 @@ export interface FreightCalculatorInput {
   adValoremPercent?: number;
   cargoValue?: number;
   adminFee?: number;
+  // Diesel
+  dieselPricePerLiter?: number;
+  consumptionKmPerL?: number;
   // Impostos
   applyIcms?: boolean;
   icmsPercent?: number;
@@ -74,6 +77,10 @@ export interface FreightCalculatorResult {
   profitMargin: number;
   // Info ANTT
   anttFaixa: string;
+  // Diesel
+  dieselCost: number;
+  dieselLiters: number;
+  consumptionKmPerL: number;
 }
 
 const FATOR_CUBAGEM = 300; // 1m³ = 300kg (padrão rodoviário)
@@ -87,6 +94,7 @@ export class FreightCalculatorService {
       vehicleType, operationType, cargoType,
       tollValue = 0, insurancePercent = 0, grisPercent = 0,
       adValoremPercent = 0, cargoValue = 0, adminFee = 0,
+      dieselPricePerLiter = 0, consumptionKmPerL = 0,
       applyIcms = true, applyIss = false, applyPisCofins = false,
       issPercent = 2.5, pisCofinsPercent = 3.65,
       isDangerousCargo = false,
@@ -166,11 +174,16 @@ export class FreightCalculatorService {
     const recommendedModel = models[models.length - 1];
     const baseForAdditionals = recommendedModel.baseValue;
 
+    // ── Custo de Diesel ───────────────────────────────────────────
+    const actualConsumption = consumptionKmPerL > 0 ? consumptionKmPerL : 0;
+    const dieselLiters = actualConsumption > 0 ? km / actualConsumption : 0;
+    const dieselCost = dieselLiters > 0 ? dieselLiters * dieselPricePerLiter : 0;
+
     // ── Custos adicionais ─────────────────────────────────────────
     const calcInsurance = (insurancePercent / 100) * (cargoValue || baseForAdditionals);
     const calcGris = (grisPercent / 100) * (cargoValue || baseForAdditionals);
     const calcAdValorem = (adValoremPercent / 100) * (cargoValue || baseForAdditionals);
-    const totalAdditional = tollValue + calcInsurance + calcGris + calcAdValorem + adminFee;
+    const totalAdditional = tollValue + dieselCost + calcInsurance + calcGris + calcAdValorem + adminFee;
     const subtotalBeforeTaxes = baseForAdditionals + totalAdditional;
 
     // ── ICMS ──────────────────────────────────────────────────────
@@ -223,6 +236,9 @@ export class FreightCalculatorService {
       suggestedPrice: Math.round(suggestedPrice * 100) / 100,
       profitMarginPercent,
       profitMargin: Math.round((totalGross - anttMinimum) * 100) / 100,
+      dieselCost: Math.round(dieselCost * 100) / 100,
+      dieselLiters: Math.round(dieselLiters * 10) / 10,
+      consumptionKmPerL: actualConsumption,
     };
   }
 

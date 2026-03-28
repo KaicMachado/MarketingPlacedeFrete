@@ -9,13 +9,15 @@ import {
   Calculator, Truck, Package, Navigation, DollarSign, ShieldCheck,
   AlertTriangle, CheckCircle2, TrendingUp, ChevronDown, ChevronUp,
   Loader2, RefreshCcw, Info, BarChart3, BadgeCheck, Receipt, FileText,
-  Route, Building2, Car, Clock, AlertCircle, Shield,
+  Route, Building2, Car, Clock, AlertCircle, Shield, Fuel, Scale,
+  Thermometer, Zap, MapPin, ArrowRight,
 } from "lucide-react";
 
 const CityAutocomplete = lazy(() => import("@/components/city-autocomplete"));
 const RouteMap = lazy(() => import("@/components/route-map"));
 const RouteAlertsPanel = lazy(() => import("@/components/route-alerts-panel"));
 
+// ─── Constants ──────────────────────────────────────────────────────────────
 const VEHICLE_TYPES = [
   "VUC","Toco","Truck","Bitruck","Carreta","Carreta LS",
   "Bi-trem","Vanderleia","Romeu e Julieta","Van / Utilitário","Moto",
@@ -25,7 +27,21 @@ const CARGO_TYPES = [
   "Perecível","Químico","Perigoso","Valores","Agrícola","Industrial",
   "Papel / Celulose","Madeira","Veículos","Outros",
 ];
+const VEHICLE_CONSUMPTION_KML: Record<string, number> = {
+  "Moto": 25.0, "VUC": 8.5, "Van / Utilitário": 9.0,
+  "Toco": 7.0, "Truck": 5.5, "Bitruck": 4.5,
+  "Romeu e Julieta": 3.8, "Carreta": 3.2,
+  "Vanderleia": 3.0, "Carreta LS": 2.8, "Bi-trem": 2.5,
+};
+const MODEL_BG = [
+  "bg-blue-50 border-blue-200 text-blue-700",
+  "bg-violet-50 border-violet-200 text-violet-700",
+  "bg-emerald-50 border-emerald-200 text-emerald-700",
+  "bg-amber-50 border-amber-200 text-amber-700",
+  "bg-primary/5 border-primary/30 text-primary",
+];
 
+// ─── Helpers ─────────────────────────────────────────────────────────────────
 function fmtCurrency(v: number) {
   if (!isFinite(v) || isNaN(v)) return "R$ –";
   return v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -35,6 +51,7 @@ function fmtNumber(v: number, d = 2) {
   return v.toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d });
 }
 
+// ─── Mini UI ──────────────────────────────────────────────────────────────────
 function Label({ children, tip }: { children: React.ReactNode; tip?: string }) {
   return (
     <label className="flex items-center gap-1.5 text-xs font-bold text-muted-foreground uppercase tracking-wide mb-1.5">
@@ -60,22 +77,29 @@ function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (v: 
     </label>
   );
 }
-function Section({ title, icon: Icon, children, defaultOpen = true, badge }: {
-  title: string; icon: React.ElementType; children: React.ReactNode; defaultOpen?: boolean; badge?: React.ReactNode;
+
+function Section({
+  num, title, icon: Icon, children, defaultOpen = true, badge, accent,
+}: {
+  num: number; title: string; icon: React.ElementType; children: React.ReactNode;
+  defaultOpen?: boolean; badge?: React.ReactNode; accent?: string;
 }) {
   const [open, setOpen] = useState(defaultOpen);
   return (
     <div className="bg-card border border-border rounded-2xl overflow-hidden">
       <button onClick={() => setOpen(v => !v)}
-        className="w-full flex items-center justify-between px-5 py-3.5 hover:bg-muted/30 transition text-left">
-        <div className="flex items-center gap-2.5">
-          <div className="w-7 h-7 rounded-lg bg-primary/10 flex items-center justify-center">
+        className="w-full flex items-center justify-between px-5 py-3.5 hover:bg-muted/30 transition text-left gap-3">
+        <div className="flex items-center gap-3 flex-1 min-w-0">
+          <div className={cn("w-7 h-7 rounded-xl flex items-center justify-center font-bold text-xs text-white shrink-0", accent ?? "bg-primary")}>
+            {num}
+          </div>
+          <div className="w-6 h-6 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
             <Icon className="w-3.5 h-3.5 text-primary" />
           </div>
-          <span className="font-display font-bold text-sm text-foreground">{title}</span>
+          <span className="font-display font-bold text-sm text-foreground truncate">{title}</span>
           {badge}
         </div>
-        {open ? <ChevronUp className="w-4 h-4 text-muted-foreground" /> : <ChevronDown className="w-4 h-4 text-muted-foreground" />}
+        {open ? <ChevronUp className="w-4 h-4 text-muted-foreground shrink-0" /> : <ChevronDown className="w-4 h-4 text-muted-foreground shrink-0" />}
       </button>
       <AnimatePresence>
         {open && (
@@ -88,14 +112,7 @@ function Section({ title, icon: Icon, children, defaultOpen = true, badge }: {
   );
 }
 
-const MODEL_BG = [
-  "bg-blue-50 border-blue-200 text-blue-700",
-  "bg-violet-50 border-violet-200 text-violet-700",
-  "bg-emerald-50 border-emerald-200 text-emerald-700",
-  "bg-amber-50 border-amber-200 text-amber-700",
-  "bg-primary/5 border-primary/30 text-primary",
-];
-
+// ─── Types ────────────────────────────────────────────────────────────────────
 interface CalcResult {
   models: { name: string; description: string; baseValue: number; isBelowAntt: boolean }[];
   anttMinimum: number; anttCostPerKm: number; anttFaixa: string;
@@ -107,21 +124,46 @@ interface CalcResult {
   cubedWeightKg: number; effectiveWeightKg: number;
   vehicleCapacityTons: number; loadFactor: number;
   suggestedPrice: number; profitMarginPercent: number; profitMargin: number;
+  dieselCost: number; dieselLiters: number; consumptionKmPerL: number;
 }
 
 const DEFAULT_FORM = {
-  originLabel: "", destinationLabel: "",
-  distanceKm: "", cargoType: "Geral", weightKg: "", volumeM3: "",
-  vehicleType: "Truck", operationType: "lotacao" as "lotacao" | "fracionado",
+  // Seção 1 – Veículo
+  vehicleType: "Truck",
   customAxles: "",
-  tollValue: "", cargoValue: "", insurancePercent: "", grisPercent: "0.30",
-  adValoremPercent: "", adminFee: "",
-  applyIcms: true, icmsPercent: "12",
-  applyIss: false, issPercent: "2.5",
-  applyPisCofins: false, pisCofinsPercent: "3.65",
-  isDangerousCargo: false, desiredMarginPercent: "15",
+  // Seção 2 – Carga
+  cargoType: "Geral",
+  operationType: "lotacao" as "lotacao" | "fracionado",
+  isDangerousCargo: false,
+  // Seção 3 – Dados
+  weightKg: "",
+  volumeM3: "",
+  cargoValue: "",
+  // Seção 4 – Seguro
+  insurancePercent: "",
+  grisPercent: "0.30",
+  adValoremPercent: "",
+  adminFee: "",
+  // Seção 5 – Impostos
+  applyIcms: true,
+  icmsPercent: "12",
+  applyIss: false,
+  issPercent: "2.5",
+  applyPisCofins: false,
+  pisCofinsPercent: "3.65",
+  // Seção 6 – Margem
+  desiredMarginPercent: "15",
+  // Seção 7 – Diesel
+  dieselPricePerLiter: "6.39",
+  consumptionKmPerL: "",
+  // Seção 8 – Rota
+  originLabel: "",
+  destinationLabel: "",
+  distanceKm: "",
+  tollValue: "",
 };
 
+// ─── Component ───────────────────────────────────────────────────────────────
 export default function CalculadoraFrete() {
   const [form, setForm] = useState(DEFAULT_FORM);
   const [originGeo, setOriginGeo] = useState<GeoPoint | null>(null);
@@ -141,6 +183,12 @@ export default function CalculadoraFrete() {
   const activeRoute = routes[selectedRoute] ?? null;
   const defaultAxles = VEHICLE_AXLES[form.vehicleType] ?? 6;
   const effectiveAxles = form.customAxles ? Number(form.customAxles) : defaultAxles;
+  const effectiveConsumption = form.consumptionKmPerL
+    ? Number(form.consumptionKmPerL)
+    : (VEHICLE_CONSUMPTION_KML[form.vehicleType] ?? 5.5);
+  const dieselCostEstimate = form.distanceKm && effectiveConsumption > 0
+    ? (Number(form.distanceKm) / effectiveConsumption) * Number(form.dieselPricePerLiter || 0)
+    : 0;
 
   const routeStates = activeRoute?.states ?? [];
   const alerts = routeStates.length > 0
@@ -150,18 +198,14 @@ export default function CalculadoraFrete() {
   const warningAlerts = alerts.filter(a => a.severity === "warning").length;
 
   const handleOriginSelect = useCallback((city: CityResult) => {
-    const uf = city.address?.state_code?.toUpperCase() ?? city.address?.state?.slice(0, 2).toUpperCase() ?? "";
-    const label = [city.address?.city ?? city.address?.town ?? city.address?.village ?? "", uf].filter(Boolean).join(", ");
-    setOriginGeo({ lat: parseFloat(city.lat), lng: parseFloat(city.lon), label, uf });
-    setForm(p => ({ ...p, originLabel: label }));
+    setOriginGeo({ lat: parseFloat(city.lat), lng: parseFloat(city.lon), label: city.label, uf: city.uf });
+    setForm(p => ({ ...p, originLabel: city.label }));
     setRoutes([]); setRouteError(null); setSelectedRoute(0);
   }, []);
 
   const handleDestSelect = useCallback((city: CityResult) => {
-    const uf = city.address?.state_code?.toUpperCase() ?? city.address?.state?.slice(0, 2).toUpperCase() ?? "";
-    const label = [city.address?.city ?? city.address?.town ?? city.address?.village ?? "", uf].filter(Boolean).join(", ");
-    setDestGeo({ lat: parseFloat(city.lat), lng: parseFloat(city.lon), label, uf });
-    setForm(p => ({ ...p, destinationLabel: label }));
+    setDestGeo({ lat: parseFloat(city.lat), lng: parseFloat(city.lon), label: city.label, uf: city.uf });
+    setForm(p => ({ ...p, destinationLabel: city.label }));
     setRoutes([]); setRouteError(null); setSelectedRoute(0);
   }, []);
 
@@ -199,6 +243,8 @@ export default function CalculadoraFrete() {
     if (!form.distanceKm || !form.weightKg || !form.vehicleType) {
       setError("Preencha distância, peso e tipo de veículo"); return;
     }
+    if (Number(form.distanceKm) <= 0) { setError("Distância deve ser maior que zero"); return; }
+    if (Number(form.weightKg) <= 0) { setError("Peso deve ser maior que zero"); return; }
     setError(null); setLoading(true);
     try {
       const res = await fetch("/api/freight-calculator/calculate", {
@@ -206,26 +252,32 @@ export default function CalculadoraFrete() {
         body: JSON.stringify({
           origin: form.originLabel || "Origem",
           destination: form.destinationLabel || "Destino",
-          distanceKm: Number(form.distanceKm), cargoType: form.cargoType,
-          weightKg: Number(form.weightKg), volumeM3: form.volumeM3 ? Number(form.volumeM3) : 0,
-          vehicleType: form.vehicleType, operationType: form.operationType,
+          distanceKm: Number(form.distanceKm),
+          cargoType: form.cargoType,
+          weightKg: Number(form.weightKg),
+          volumeM3: form.volumeM3 ? Number(form.volumeM3) : 0,
+          vehicleType: form.vehicleType,
+          operationType: form.operationType,
           tollValue: form.tollValue ? Number(form.tollValue) : 0,
           cargoValue: form.cargoValue ? Number(form.cargoValue) : 0,
           insurancePercent: form.insurancePercent ? Number(form.insurancePercent) : 0,
           grisPercent: form.grisPercent ? Number(form.grisPercent) : 0,
           adValoremPercent: form.adValoremPercent ? Number(form.adValoremPercent) : 0,
           adminFee: form.adminFee ? Number(form.adminFee) : 0,
+          dieselPricePerLiter: Number(form.dieselPricePerLiter || 0),
+          consumptionKmPerL: effectiveConsumption,
           applyIcms: form.applyIcms, icmsPercent: Number(form.icmsPercent),
           applyIss: form.applyIss, issPercent: Number(form.issPercent),
           applyPisCofins: form.applyPisCofins, pisCofinsPercent: Number(form.pisCofinsPercent),
-          isDangerousCargo: form.isDangerousCargo, desiredMarginPercent: Number(form.desiredMarginPercent),
+          isDangerousCargo: form.isDangerousCargo,
+          desiredMarginPercent: Number(form.desiredMarginPercent),
         }),
       });
       if (!res.ok) { const d = await res.json(); throw new Error(d.message || "Erro no cálculo"); }
       setResult(await res.json());
     } catch (e: any) { setError(e.message); }
     finally { setLoading(false); }
-  }, [form]);
+  }, [form, effectiveConsumption]);
 
   const resetAll = () => {
     setForm(DEFAULT_FORM); setOriginGeo(null); setDestGeo(null);
@@ -234,7 +286,7 @@ export default function CalculadoraFrete() {
   };
 
   return (
-    <div className="max-w-5xl space-y-5">
+    <div className="max-w-6xl space-y-5">
       {/* Header */}
       <div className="flex items-start justify-between gap-4">
         <div>
@@ -245,7 +297,7 @@ export default function CalculadoraFrete() {
             Calculadora de Frete
           </h1>
           <p className="text-muted-foreground text-sm mt-1 ml-[52px]">
-            Rota real · Pedágios por eixo · Alertas de circulação · Conformidade ANTT
+            Rota real · Pedágios ANTT por eixo · Diesel · Alertas de circulação · Conformidade legal
           </p>
         </div>
         <button onClick={resetAll}
@@ -254,116 +306,311 @@ export default function CalculadoraFrete() {
         </button>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-5 gap-5">
-
+      <div className="grid grid-cols-1 xl:grid-cols-5 gap-5">
         {/* ─── FORMULÁRIO ─── */}
-        <div className="lg:col-span-3 space-y-4">
+        <div className="xl:col-span-3 space-y-3">
 
-          {/* Rota */}
-          <Section title="Rota de Transporte" icon={Navigation}
+          {/* ══ 1. PERFIL DO VEÍCULO ══ */}
+          <Section num={1} title="Perfil do Veículo" icon={Truck}
+            accent="bg-blue-600"
+            badge={
+              <span className="ml-2 text-[10px] font-bold text-blue-700 bg-blue-100 px-2 py-0.5 rounded-full">
+                {form.vehicleType} · {effectiveAxles} eixos
+              </span>
+            }>
+            <div className="space-y-4 mt-2">
+              <div>
+                <Label>Tipo de Veículo *</Label>
+                <Select value={form.vehicleType} onChange={e => {
+                  const v = e.target.value;
+                  setForm(p => ({ ...p, vehicleType: v, customAxles: "", consumptionKmPerL: "" }));
+                  setRoutes([]);
+                }}>
+                  {VEHICLE_TYPES.map(v => <option key={v}>{v}</option>)}
+                </Select>
+              </div>
+              <div>
+                <Label tip="Número de eixos define a categoria de pedágio ANTT. Ajuste para implementos especiais.">
+                  Quantidade de Eixos
+                </Label>
+                <div className="flex gap-2">
+                  <Input
+                    type="number" min={2} max={20} step={1}
+                    value={form.customAxles || defaultAxles}
+                    onChange={e => setForm(p => ({ ...p, customAxles: e.target.value }))}
+                    className="text-center font-bold text-base"
+                  />
+                  <div className="flex items-center justify-center px-3 bg-blue-50 border border-blue-200 rounded-xl shrink-0">
+                    <span className="text-[10px] font-bold text-blue-700 whitespace-nowrap">
+                      {getAxleCategory(effectiveAxles, form.vehicleType)}
+                    </span>
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-1.5 mt-2">
+                  {([
+                    { axles: 2, label: "Moto/VUC/Toco" },
+                    { axles: 3, label: "Truck" },
+                    { axles: 4, label: "Bitruck" },
+                    { axles: 5, label: "Romeu e Julieta" },
+                    { axles: 6, label: "Carreta" },
+                    { axles: 7, label: "Carreta LS" },
+                    { axles: 9, label: "Bi-trem" },
+                  ] as const).map(({ axles, label }) => (
+                    <button key={axles}
+                      onClick={() => setForm(p => ({ ...p, customAxles: String(axles) }))}
+                      className={cn("text-[10px] font-bold px-2.5 py-1 rounded-lg border transition", effectiveAxles === axles ? "bg-blue-600 text-white border-blue-600" : "border-border bg-background text-muted-foreground hover:border-blue-300")}>
+                      {axles}E · {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </Section>
+
+          {/* ══ 2. TIPO DE CARGA ══ */}
+          <Section num={2} title="Categoria e Tipo de Frete" icon={Package}
+            accent="bg-violet-600"
+            badge={
+              <span className="ml-2 text-[10px] font-bold text-violet-700 bg-violet-100 px-2 py-0.5 rounded-full">
+                {form.cargoType}
+              </span>
+            }>
+            <div className="space-y-4 mt-2">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <Label>Tipo de Carga</Label>
+                  <Select value={form.cargoType} onChange={set("cargoType")}>
+                    {CARGO_TYPES.map(v => <option key={v}>{v}</option>)}
+                  </Select>
+                </div>
+                <div>
+                  <Label>Modalidade</Label>
+                  <Select value={form.operationType} onChange={set("operationType")}>
+                    <option value="lotacao">Lotação (FTL)</option>
+                    <option value="fracionado">Fracionado (LTL)</option>
+                  </Select>
+                </div>
+              </div>
+              <Toggle checked={form.isDangerousCargo} onChange={v => {
+                setBool("isDangerousCargo")(v);
+                setRoutes([]);
+              }} label="Carga perigosa (adicional ANTT +30%)" />
+              {form.isDangerousCargo && (
+                <div className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-semibold">
+                  <AlertTriangle className="w-4 h-4 shrink-0" />
+                  Piso mínimo ANTT acrescido de 30% por carga perigosa
+                </div>
+              )}
+            </div>
+          </Section>
+
+          {/* ══ 3. DADOS OBRIGATÓRIOS ══ */}
+          <Section num={3} title="Dados Obrigatórios do Frete" icon={Scale}
+            accent="bg-emerald-600">
+            <div className="space-y-3 mt-2">
+              <div className="grid grid-cols-3 gap-3">
+                <div>
+                  <Label>Peso (kg) *</Label>
+                  <Input id="weightKg" aria-label="Peso em kg" type="number" placeholder="5000" value={form.weightKg} onChange={set("weightKg")} />
+                </div>
+                <div>
+                  <Label tip="Peso cubado = Volume × 300 kg/m³ (fator rodoviário)">Volume (m³)</Label>
+                  <Input id="volumeM3" aria-label="Volume em m3" type="number" placeholder="0.00" step="0.1" value={form.volumeM3} onChange={set("volumeM3")} />
+                </div>
+                <div>
+                  <Label tip="Usado na base do seguro e ad valorem">Valor da Carga (R$)</Label>
+                  <Input id="cargoValue" aria-label="Valor da carga em reais" type="number" placeholder="0.00" value={form.cargoValue} onChange={set("cargoValue")} />
+                </div>
+              </div>
+            </div>
+          </Section>
+
+          {/* ══ 4. SEGURO / GRIS / AD VALOREM ══ */}
+          <Section num={4} title="Seguro, GRIS e Ad Valorem" icon={Shield}
+            accent="bg-amber-600"
+            defaultOpen={false}>
+            <div className="space-y-3 mt-2">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <Label tip="Percentual sobre o valor declarado da carga">Seguro (%)</Label>
+                  <Input type="number" placeholder="0.00" step="0.01" value={form.insurancePercent} onChange={set("insurancePercent")} />
+                </div>
+                <div>
+                  <Label tip="Gerenciamento de Risco e Sinistro — padrão 0,30%">GRIS (%)</Label>
+                  <Input type="number" placeholder="0.30" step="0.01" value={form.grisPercent} onChange={set("grisPercent")} />
+                </div>
+                <div>
+                  <Label tip="Ad valorem sobre o valor declarado da carga">Ad Valorem (%)</Label>
+                  <Input type="number" placeholder="0.00" step="0.01" value={form.adValoremPercent} onChange={set("adValoremPercent")} />
+                </div>
+                <div>
+                  <Label>Taxa Administrativa (R$)</Label>
+                  <Input type="number" placeholder="0.00" value={form.adminFee} onChange={set("adminFee")} />
+                </div>
+              </div>
+            </div>
+          </Section>
+
+          {/* ══ 5. IMPOSTOS ══ */}
+          <Section num={5} title="Impostos" icon={Receipt}
+            accent="bg-red-600"
+            defaultOpen={false}>
+            <div className="space-y-4 mt-2">
+              <div className="p-3 rounded-xl bg-muted/40 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <Toggle checked={form.applyIcms} onChange={setBool("applyIcms")} label="ICMS sobre Frete" />
+                  {form.applyIcms && (
+                    <div className="flex items-center gap-2">
+                      <Input type="number" placeholder="12" step="0.5" value={form.icmsPercent} onChange={set("icmsPercent")} className="w-20 text-center h-8 text-xs" />
+                      <span className="text-xs text-muted-foreground font-bold">%</span>
+                    </div>
+                  )}
+                </div>
+                <div className="flex items-center justify-between">
+                  <Toggle checked={form.applyIss} onChange={setBool("applyIss")} label="ISS (Prestação de Serviço)" />
+                  {form.applyIss && (
+                    <div className="flex items-center gap-2">
+                      <Input type="number" placeholder="2.5" step="0.1" value={form.issPercent} onChange={set("issPercent")} className="w-20 text-center h-8 text-xs" />
+                      <span className="text-xs text-muted-foreground font-bold">%</span>
+                    </div>
+                  )}
+                </div>
+                <div className="flex items-center justify-between">
+                  <Toggle checked={form.applyPisCofins} onChange={setBool("applyPisCofins")} label="PIS/COFINS" />
+                  {form.applyPisCofins && (
+                    <div className="flex items-center gap-2">
+                      <Input type="number" placeholder="3.65" step="0.1" value={form.pisCofinsPercent} onChange={set("pisCofinsPercent")} className="w-20 text-center h-8 text-xs" />
+                      <span className="text-xs text-muted-foreground font-bold">%</span>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          </Section>
+
+          {/* ══ 6. MARGEM DE LUCRO ══ */}
+          <Section num={6} title="Margem de Lucro" icon={TrendingUp}
+            accent="bg-green-600"
+            defaultOpen={false}
+            badge={
+              <span className="ml-2 text-[10px] font-bold text-green-700 bg-green-100 px-2 py-0.5 rounded-full">
+                {form.desiredMarginPercent}%
+              </span>
+            }>
+            <div className="mt-2">
+              <Label tip="Margem aplicada sobre o custo total para gerar o preço sugerido ao embarcador">
+                Margem Desejada (%)
+              </Label>
+              <div className="flex items-center gap-3">
+                <input
+                  type="range" min={0} max={50} step={1}
+                  value={form.desiredMarginPercent}
+                  onChange={set("desiredMarginPercent")}
+                  className="flex-1 accent-primary"
+                />
+                <Input type="number" min={0} max={100} placeholder="15" value={form.desiredMarginPercent}
+                  onChange={set("desiredMarginPercent")} className="w-20 text-center font-bold text-base" />
+              </div>
+              <p className="text-xs text-muted-foreground mt-1.5">
+                Margem de {form.desiredMarginPercent}% sobre o custo bruto total
+              </p>
+            </div>
+          </Section>
+
+          {/* ══ 7. CUSTO DE DIESEL ══ */}
+          <Section num={7} title="Custo de Diesel" icon={Fuel}
+            accent="bg-orange-600"
+            defaultOpen={false}
+            badge={
+              dieselCostEstimate > 0 ? (
+                <span className="ml-2 text-[10px] font-bold text-orange-700 bg-orange-100 px-2 py-0.5 rounded-full">
+                  ≈ {fmtCurrency(dieselCostEstimate)}
+                </span>
+              ) : undefined
+            }>
+            <div className="space-y-3 mt-2">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <Label tip="Preço médio do óleo diesel na região do trajeto">Preço do Diesel (R$/l)</Label>
+                  <Input type="number" placeholder="6.39" step="0.01" value={form.dieselPricePerLiter} onChange={set("dieselPricePerLiter")} />
+                </div>
+                <div>
+                  <Label tip={`Valor padrão para ${form.vehicleType}: ${VEHICLE_CONSUMPTION_KML[form.vehicleType] ?? 5.5} km/l`}>
+                    Consumo Médio (km/l)
+                  </Label>
+                  <Input type="number" placeholder={String(VEHICLE_CONSUMPTION_KML[form.vehicleType] ?? 5.5)} step="0.1"
+                    value={form.consumptionKmPerL} onChange={set("consumptionKmPerL")} />
+                </div>
+              </div>
+              <div className="p-3 rounded-xl bg-orange-50 border border-orange-200 space-y-2">
+                <div className="flex justify-between text-xs">
+                  <span className="text-orange-700 font-semibold">Consumo configurado:</span>
+                  <span className="font-bold text-orange-800">{fmtNumber(effectiveConsumption, 1)} km/l</span>
+                </div>
+                {form.distanceKm && (
+                  <>
+                    <div className="flex justify-between text-xs">
+                      <span className="text-orange-700 font-semibold">Litros estimados:</span>
+                      <span className="font-bold text-orange-800">
+                        {fmtNumber(Number(form.distanceKm) / effectiveConsumption, 1)} l
+                      </span>
+                    </div>
+                    <div className="flex justify-between text-xs border-t border-orange-200 pt-2 mt-1">
+                      <span className="text-orange-700 font-bold uppercase tracking-wide">Custo diesel estimado:</span>
+                      <span className="font-display font-bold text-sm text-orange-800">{fmtCurrency(dieselCostEstimate)}</span>
+                    </div>
+                  </>
+                )}
+                {!form.distanceKm && (
+                  <p className="text-xs text-orange-600">Calcule a rota para ver o custo estimado de diesel</p>
+                )}
+              </div>
+            </div>
+          </Section>
+
+          {/* ══ 8. ROTEIRIZAÇÃO ══ */}
+          <Section num={8} title="Origem, Destino e Rota" icon={Navigation}
+            accent="bg-primary"
             badge={activeRoute ? (
               <span className="ml-2 text-[10px] font-bold text-primary bg-primary/10 px-2 py-0.5 rounded-full">
                 {Math.round(activeRoute.distanceKm)} km
               </span>
             ) : undefined}>
-            <div className="space-y-4">
+            <div className="space-y-4 mt-2">
+              {/* Cities */}
               <div className="grid grid-cols-1 gap-3">
-                <Suspense fallback={<div className="h-10 rounded-xl bg-muted animate-pulse" />}>
-                  <CityAutocomplete label="Cidade de Origem *" placeholder="Ex: São Paulo" value={form.originLabel}
-                    onSelect={handleOriginSelect}
+                <Suspense fallback={<div className="h-11 rounded-xl bg-muted animate-pulse" />}>
+                  <CityAutocomplete label="Cidade de Origem *" placeholder="Ex: São Paulo, SP"
+                    value={form.originLabel} onSelect={handleOriginSelect}
                     onClear={() => { setOriginGeo(null); setForm(p => ({ ...p, originLabel: "" })); setRoutes([]); }} />
                 </Suspense>
-                <Suspense fallback={<div className="h-10 rounded-xl bg-muted animate-pulse" />}>
-                  <CityAutocomplete label="Cidade de Destino *" placeholder="Ex: Curitiba" value={form.destinationLabel}
-                    onSelect={handleDestSelect}
+                <div className="flex items-center gap-2">
+                  <div className="flex-1 h-px bg-border" />
+                  <ArrowRight className="w-4 h-4 text-muted-foreground/40" />
+                  <div className="flex-1 h-px bg-border" />
+                </div>
+                <Suspense fallback={<div className="h-11 rounded-xl bg-muted animate-pulse" />}>
+                  <CityAutocomplete label="Cidade de Destino *" placeholder="Ex: Curitiba, PR"
+                    value={form.destinationLabel} onSelect={handleDestSelect}
                     onClear={() => { setDestGeo(null); setForm(p => ({ ...p, destinationLabel: "" })); setRoutes([]); }} />
                 </Suspense>
               </div>
 
-              {/* ── Veículo + Eixos (antes de buscar a rota) ── */}
-              <div className="border-2 border-amber-200 bg-amber-50/50 rounded-2xl p-4 space-y-3">
-                <p className="text-xs font-bold text-amber-800 uppercase tracking-wide flex items-center gap-2">
-                  <Truck className="w-3.5 h-3.5" />
-                  Configure veículo e eixos para calcular pedágios corretamente
-                </p>
-
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <Label>Tipo de Veículo *</Label>
-                    <Select value={form.vehicleType} onChange={e => {
-                      setForm(p => ({ ...p, vehicleType: e.target.value, customAxles: "" }));
-                      setRoutes([]);
-                    }}>
-                      {VEHICLE_TYPES.map(v => <option key={v}>{v}</option>)}
-                    </Select>
-                  </div>
-                  <div>
-                    <Label tip="Número de eixos define a categoria de pedágio ANTT. Ajuste se o veículo tiver implemento ou configuração especial.">
-                      Qtd. de Eixos
-                    </Label>
-                    <div className="flex gap-2">
-                      <Input
-                        type="number" min={2} max={20} step={1}
-                        value={form.customAxles || defaultAxles}
-                        onChange={e => setForm(p => ({ ...p, customAxles: e.target.value }))}
-                        className="text-center font-bold text-base border-amber-300 bg-white"
-                      />
-                      <div className="flex items-center justify-center px-2 bg-amber-100 border border-amber-200 rounded-xl shrink-0">
-                        <span className="text-[10px] font-bold text-amber-700 text-center leading-tight whitespace-nowrap">
-                          {getAxleCategory(effectiveAxles, form.vehicleType)}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
+              {/* Manual distance (fallback) */}
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <Label tip="Preenchido automaticamente ao calcular a rota">Distância (km) *</Label>
+                  <Input id="distanceKm" aria-label="Distância em km" type="number" placeholder="430" value={form.distanceKm} onChange={set("distanceKm")} />
                 </div>
-
-                {/* Chips de categoria rápida — eixos reais ANTT/CONTRAN */}
-                <div className="flex flex-wrap gap-1.5">
-                  {([
-                    { axles: 2, label: "Moto/VUC/Toco", sublabel: "3/4",    cat: "Cat.2 · 1.0×" },
-                    { axles: 3, label: "Truck",          sublabel: "3 eixos", cat: "Cat.3 · 1.5×" },
-                    { axles: 4, label: "Bitruck",        sublabel: "4 eixos", cat: "Cat.4 · 2.0×" },
-                    { axles: 5, label: "Romeu/Julieta",  sublabel: "5 eixos", cat: "Cat.5 · 2.5×" },
-                    { axles: 6, label: "Carreta",        sublabel: "6 eixos", cat: "Cat.6 · 3.0×" },
-                    { axles: 7, label: "Carreta LS",     sublabel: "7 eixos", cat: "Cat.7 · 3.5×" },
-                    { axles: 9, label: "Bi-trem",        sublabel: "9 eixos", cat: "Cat.9 · 4.5×" },
-                  ] as const).map(({ axles, label, sublabel, cat }) => (
-                    <button key={axles}
-                      onClick={() => setForm(p => ({ ...p, customAxles: String(axles) }))}
-                      className={cn(
-                        "flex flex-col items-center px-2.5 py-1.5 rounded-xl border text-center transition",
-                        effectiveAxles === axles
-                          ? "border-amber-500 bg-amber-200 text-amber-900"
-                          : "border-amber-200 bg-white text-amber-700 hover:border-amber-400"
-                      )}>
-                      <span className="text-xs font-bold">{axles} eixos</span>
-                      <span className="text-[9px] font-semibold leading-none mt-0.5">{label}</span>
-                      <span className="text-[9px] text-amber-500 mt-0.5">{cat}</span>
-                    </button>
-                  ))}
-                  {/* Chip especial para Moto (Cat. 1, 0.5×) */}
-                  <button
-                    onClick={() => { setForm(p => ({ ...p, vehicleType: "Moto", customAxles: "2" })); setRoutes([]); }}
-                    className={cn(
-                      "flex flex-col items-center px-2.5 py-1.5 rounded-xl border text-center transition",
-                      form.vehicleType === "Moto"
-                        ? "border-amber-500 bg-amber-200 text-amber-900"
-                        : "border-amber-200 bg-white text-amber-700 hover:border-amber-400"
-                    )}>
-                    <span className="text-xs font-bold">Moto</span>
-                    <span className="text-[9px] font-semibold leading-none mt-0.5">2 eixos</span>
-                    <span className="text-[9px] text-amber-500 mt-0.5">Cat.1 · 0.5×</span>
-                  </button>
+                <div>
+                  <Label tip="Preenchido automaticamente com estimativa de pedágios por eixo">Pedágios (R$)</Label>
+                  <Input id="tollValue" aria-label="Pedágios em reais" type="number" placeholder="0.00" value={form.tollValue} onChange={set("tollValue")} />
                 </div>
-
-                <p className="text-[10px] text-amber-700">
-                  Padrão para <strong>{form.vehicleType}</strong>: <strong>{defaultAxles} eixos</strong>.
-                  Cada praça de pedágio é multiplicada pelo fator da categoria ANTT selecionada.
-                </p>
               </div>
 
-              <button onClick={fetchRoutes} disabled={!originGeo || !destGeo || loadingRoute}
-                className="w-full h-11 flex items-center justify-center gap-2 bg-primary text-white border-2 border-primary rounded-xl font-bold text-sm hover:bg-primary/90 transition shadow-md shadow-primary/20 disabled:opacity-50 disabled:cursor-not-allowed">
+              {/* Route button */}
+              <button onClick={fetchRoutes} disabled={loadingRoute}
+                className="w-full h-11 flex items-center justify-center gap-2 border-2 border-primary text-primary rounded-2xl font-bold text-sm hover:bg-primary hover:text-white transition disabled:opacity-50">
                 {loadingRoute
                   ? <><Loader2 className="w-4 h-4 animate-spin" /> Calculando rotas...</>
                   : <><Route className="w-4 h-4" /> Buscar Rotas, Km e Pedágios ({effectiveAxles} eixos)</>}
@@ -375,11 +622,11 @@ export default function CalculadoraFrete() {
                 </div>
               )}
 
-              {/* Route options */}
+              {/* Route options — max 2 */}
               {routes.length > 0 && (
                 <div className="space-y-2">
                   <p className="text-xs font-bold text-muted-foreground uppercase tracking-wide">
-                    {routes.length} rota{routes.length > 1 ? "s" : ""} — clique para selecionar
+                    {routes.length} opção{routes.length > 1 ? " de rota" : " de rota"} — selecione abaixo
                   </p>
                   {routes.map(r => (
                     <button key={r.index} onClick={() => handleSelectRoute(r.index)}
@@ -399,8 +646,8 @@ export default function CalculadoraFrete() {
                             <Car className="w-3 h-3" /> {r.tolls.count} pedágio{r.tolls.count !== 1 ? "s" : ""}
                           </span>
                           <span className="text-xs font-bold text-amber-600">≈ {fmtCurrency(r.tolls.totalValue)}</span>
-                          {r.tolls.multiplier !== 1 && (
-                            <span className="text-xs text-primary font-semibold">{r.tolls.axles} eixos ({r.tolls.multiplier}×)</span>
+                          {r.tolls.axles > 2 && (
+                            <span className="text-xs text-primary font-semibold">{r.tolls.axles}E ({r.tolls.multiplier}×)</span>
                           )}
                         </div>
                       </div>
@@ -424,16 +671,14 @@ export default function CalculadoraFrete() {
                       <RouteMap
                         origin={originGeo ? { lat: originGeo.lat, lng: originGeo.lng, label: originGeo.label } : null}
                         destination={destGeo ? { lat: destGeo.lat, lng: destGeo.lng, label: destGeo.label } : null}
-                        routes={routes}
-                        selectedRoute={selectedRoute}
-                        onSelectRoute={handleSelectRoute}
+                        routes={routes} selectedRoute={selectedRoute} onSelectRoute={handleSelectRoute}
                       />
                     </Suspense>
                   </ErrorBoundary>
                 </div>
               )}
 
-              {/* Pedágios e postos fiscais */}
+              {/* Toll / Fiscal posts summary */}
               {activeRoute && (
                 <div className="grid grid-cols-2 gap-3">
                   <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4">
@@ -443,7 +688,7 @@ export default function CalculadoraFrete() {
                     <p className="font-display text-2xl font-bold text-amber-800">{activeRoute.tolls.count}</p>
                     <p className="text-sm text-amber-700 font-bold mt-0.5">{fmtCurrency(activeRoute.tolls.totalValue)}</p>
                     <p className="text-[10px] text-amber-600 mt-1">
-                      {activeRoute.tolls.axles} eixos · {activeRoute.tolls.multiplier}× base · média {fmtCurrency(activeRoute.tolls.avgPerToll)}/praça
+                      {activeRoute.tolls.axles} eixos · {activeRoute.tolls.multiplier}× · média {fmtCurrency(activeRoute.tolls.avgPerToll)}/praça
                     </p>
                   </div>
                   <div className="bg-blue-50 border border-blue-200 rounded-2xl p-4">
@@ -451,157 +696,52 @@ export default function CalculadoraFrete() {
                       <Building2 className="w-3 h-3" /> Postos Fiscais
                     </p>
                     <p className="font-display text-2xl font-bold text-blue-800">{activeRoute.fiscalPosts.count}</p>
-                    <p className="text-xs text-blue-700 font-semibold mt-0.5">{activeRoute.fiscalPosts.states.join(" → ")}</p>
-                    <p className="text-[10px] text-blue-600 mt-1">Balanças + postos estaduais</p>
+                    <p className="text-xs text-blue-700 font-semibold mt-0.5">
+                      {activeRoute.fiscalPosts.states.join(" → ")}
+                    </p>
+                    <p className="text-[10px] text-blue-600 mt-1">{activeRoute.states.length} estado{activeRoute.states.length !== 1 ? "s" : ""} no trajeto</p>
                   </div>
                 </div>
               )}
-
-              {/* Distância */}
-              <div>
-                <Label tip="Preenchido automaticamente pela rota. Pode editar manualmente.">Distância (km) *</Label>
-                <Input type="number" value={form.distanceKm} onChange={set("distanceKm")} placeholder="Ex: 450"
-                  className={activeRoute ? "border-primary/50 bg-primary/5" : ""} />
-                {activeRoute && (
-                  <p className="text-xs text-primary mt-1 flex items-center gap-1">
-                    <CheckCircle2 className="w-3 h-3" /> Preenchido pela rota selecionada
-                  </p>
-                )}
-              </div>
             </div>
           </Section>
 
-          {/* Alertas */}
-          {alerts.length > 0 && (
-            <Section title="Alertas de Rota" icon={Shield}
+          {/* ══ 9. ALERTAS DA ROTA ══ */}
+          {routes.length > 0 && alerts.length > 0 && (
+            <Section num={9} title="Alertas da Rota" icon={AlertTriangle}
+              accent={criticalAlerts > 0 ? "bg-red-600" : "bg-amber-500"}
               badge={
-                <div className="flex items-center gap-1.5 ml-2">
-                  {criticalAlerts > 0 && (
-                    <span className="text-[10px] font-bold text-white bg-red-500 px-2 py-0.5 rounded-full">{criticalAlerts} crítico{criticalAlerts > 1 ? "s" : ""}</span>
-                  )}
-                  {warningAlerts > 0 && (
-                    <span className="text-[10px] font-bold text-amber-800 bg-amber-200 px-2 py-0.5 rounded-full">{warningAlerts} aviso{warningAlerts > 1 ? "s" : ""}</span>
-                  )}
+                <div className="ml-2 flex gap-1">
+                  {criticalAlerts > 0 && <span className="text-[10px] font-bold text-white bg-red-500 px-2 py-0.5 rounded-full">{criticalAlerts} crítico{criticalAlerts > 1 ? "s" : ""}</span>}
+                  {warningAlerts > 0 && <span className="text-[10px] font-bold text-amber-800 bg-amber-200 px-2 py-0.5 rounded-full">{warningAlerts} alerta{warningAlerts > 1 ? "s" : ""}</span>}
                 </div>
               }>
-              <Suspense fallback={<div className="h-20 bg-muted animate-pulse rounded-xl" />}>
-                <RouteAlertsPanel alerts={alerts} />
-              </Suspense>
+              <div className="mt-2">
+                <Suspense fallback={<div className="h-20 bg-muted animate-pulse rounded-xl" />}>
+                  <RouteAlertsPanel alerts={alerts} />
+                </Suspense>
+              </div>
             </Section>
           )}
 
-          {/* Carga */}
-          <Section title="Dados da Carga" icon={Package}>
-            <div className="space-y-3">
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <Label>Peso (kg) *</Label>
-                  <Input type="number" value={form.weightKg} onChange={set("weightKg")} placeholder="Ex: 12000" />
-                </div>
-                <div>
-                  <Label tip="1m³ = 300 kg cubados">Volume (m³)</Label>
-                  <Input type="number" step="0.01" value={form.volumeM3} onChange={set("volumeM3")} placeholder="Ex: 40" />
-                </div>
-              </div>
-              <div>
-                <Label>Tipo de Carga</Label>
-                <Select value={form.cargoType} onChange={set("cargoType")}>
-                  {CARGO_TYPES.map(c => <option key={c}>{c}</option>)}
-                </Select>
-              </div>
-              <Toggle checked={form.isDangerousCargo} onChange={setBool("isDangerousCargo")} label="Carga perigosa (+30% ANTT + alertas específicos)" />
-            </div>
-          </Section>
-
-          <Section title="Tipo de Operação" icon={Truck}>
-            <div className="space-y-3">
-              <div className="flex gap-2">
-                {(["lotacao", "fracionado"] as const).map(op => (
-                  <button key={op} onClick={() => setForm(p => ({ ...p, operationType: op }))}
-                    className={cn("flex-1 py-2.5 rounded-xl border text-sm font-bold transition",
-                      form.operationType === op ? "border-primary bg-primary/5 text-primary" : "border-border text-muted-foreground hover:border-primary/30")}>
-                    {op === "lotacao" ? "Carga Fechada (CL)" : "Carga Fracionada (LTL)"}
-                  </button>
-                ))}
-              </div>
-              <p className="text-xs text-muted-foreground">
-                Carga Fechada = veículo exclusivo para um cliente. Fracionada = múltiplas cargas no mesmo veículo.
-              </p>
-            </div>
-          </Section>
-
-          {/* Custos adicionais */}
-          <Section title="Custos Adicionais" icon={DollarSign} defaultOpen={false}>
-            <div className="space-y-3">
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <Label tip="Preenchido automaticamente pela rota, pode ajustar">
-                    Pedágio (R$) {activeRoute && <span className="text-amber-500">≈ estimado</span>}
-                  </Label>
-                  <Input type="number" step="0.01" value={form.tollValue} onChange={set("tollValue")} placeholder="0,00"
-                    className={activeRoute ? "border-amber-300 bg-amber-50/40" : ""} />
-                </div>
-                <div>
-                  <Label>Despesas Administrativas (R$)</Label>
-                  <Input type="number" step="0.01" value={form.adminFee} onChange={set("adminFee")} placeholder="0,00" />
-                </div>
-              </div>
-              <div>
-                <Label>Valor da Mercadoria (R$)</Label>
-                <Input type="number" step="0.01" value={form.cargoValue} onChange={set("cargoValue")} placeholder="0,00" />
-              </div>
-              <div className="grid grid-cols-3 gap-3">
-                <div><Label>Seguro (%)</Label><Input type="number" step="0.01" value={form.insurancePercent} onChange={set("insurancePercent")} placeholder="0.30" /></div>
-                <div><Label>GRIS (%)</Label><Input type="number" step="0.01" value={form.grisPercent} onChange={set("grisPercent")} placeholder="0.30" /></div>
-                <div><Label>Ad Valorem (%)</Label><Input type="number" step="0.01" value={form.adValoremPercent} onChange={set("adValoremPercent")} placeholder="0.00" /></div>
-              </div>
-            </div>
-          </Section>
-
-          {/* Impostos */}
-          <Section title="Impostos e Tributos" icon={Receipt} defaultOpen={false}>
-            <div className="space-y-3">
-              {[
-                { key: "applyIcms", label: "ICMS sobre o frete", rateKey: "icmsPercent", placeholder: "12", tip: "Padrão inter-estadual: 12%" },
-                { key: "applyIss", label: "ISS", rateKey: "issPercent", placeholder: "2.5", tip: "" },
-                { key: "applyPisCofins", label: "PIS/COFINS", rateKey: "pisCofinsPercent", placeholder: "3.65", tip: "" },
-              ].map(item => (
-                <div key={item.key} className={cn("p-3 rounded-xl border transition", (form as any)[item.key] ? "border-primary/30 bg-primary/5" : "border-border")}>
-                  <Toggle checked={(form as any)[item.key]} onChange={setBool(item.key)} label={item.label} />
-                  {(form as any)[item.key] && (
-                    <div className="mt-3">
-                      <Label tip={item.tip}>Alíquota (%)</Label>
-                      <Input type="number" step="0.1" value={(form as any)[item.rateKey]} onChange={set(item.rateKey)} placeholder={item.placeholder} />
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
-          </Section>
-
-          {/* Margem */}
-          <Section title="Sugestão de Preço" icon={TrendingUp} defaultOpen={false}>
-            <div>
-              <Label tip="Margem aplicada sobre o total bruto para gerar o preço sugerido ao embarcador">Margem de Lucro (%)</Label>
-              <Input type="number" step="1" value={form.desiredMarginPercent} onChange={set("desiredMarginPercent")} placeholder="15" />
-            </div>
-          </Section>
-
+          {/* Error */}
           {error && (
-            <div className="flex items-center gap-2 px-4 py-3 rounded-2xl bg-red-50 border border-red-200 text-red-700 text-sm font-semibold">
-              <AlertTriangle className="w-4 h-4 shrink-0" /> {error}
+            <div className="flex items-center gap-3 px-4 py-3 rounded-2xl bg-red-50 border border-red-200 text-red-700">
+              <AlertCircle className="w-5 h-5 shrink-0" />
+              <p className="text-sm font-semibold">{error}</p>
             </div>
           )}
 
+          {/* Calculate button */}
           <button onClick={calculate} disabled={loading}
-            className="w-full h-12 flex items-center justify-center gap-3 bg-primary text-white rounded-2xl font-display font-bold text-base hover:bg-primary/90 transition shadow-lg shadow-primary/20 disabled:opacity-60">
+            className="w-full h-14 flex items-center justify-center gap-3 bg-primary text-white rounded-2xl font-display font-bold text-base hover:bg-primary/90 transition shadow-lg shadow-primary/25 disabled:opacity-60">
             {loading ? <Loader2 className="w-5 h-5 animate-spin" /> : <Calculator className="w-5 h-5" />}
             Calcular Frete
           </button>
         </div>
 
         {/* ─── RESULTADO ─── */}
-        <div className="lg:col-span-2 space-y-4">
+        <div className="xl:col-span-2 space-y-4">
           {!result ? (
             <div className="bg-card border border-dashed border-border rounded-3xl p-10 text-center flex flex-col items-center gap-4 sticky top-4">
               <div className="w-16 h-16 rounded-2xl bg-primary/10 flex items-center justify-center">
@@ -609,7 +749,7 @@ export default function CalculadoraFrete() {
               </div>
               <div>
                 <p className="font-display font-bold text-foreground">Resultado aparecerá aqui</p>
-                <p className="text-sm text-muted-foreground mt-1">Selecione a rota e clique em Calcular</p>
+                <p className="text-sm text-muted-foreground mt-1">Preencha os dados e clique em Calcular</p>
               </div>
             </div>
           ) : (
@@ -624,7 +764,6 @@ export default function CalculadoraFrete() {
                       <span className="flex items-center gap-1"><Route className="w-3 h-3" /> {fmtNumber(activeRoute.distanceKm, 0)} km</span>
                       <span className="flex items-center gap-1"><Car className="w-3 h-3" /> {activeRoute.tolls.count} pedágios</span>
                       <span className="text-amber-600 font-semibold">{fmtCurrency(activeRoute.tolls.totalValue)}</span>
-                      <span className="text-primary font-semibold">{activeRoute.tolls.axles} eixos ({activeRoute.tolls.multiplier}×)</span>
                     </div>
                   </div>
                 </div>
@@ -670,9 +809,7 @@ export default function CalculadoraFrete() {
                   R$ {fmtNumber(result.anttCostPerKm)}/km · Faixa {result.anttFaixa} · Res. 6.442/2021
                 </p>
                 <div className="mt-3 pt-3 border-t border-current/10 flex items-center justify-between">
-                  <span className="text-xs font-bold" style={{ color: result.profitMargin >= 0 ? "#15803d" : "#b91c1c" }}>
-                    Margem sobre o mínimo ANTT
-                  </span>
+                  <span className="text-xs font-bold" style={{ color: result.profitMargin >= 0 ? "#15803d" : "#b91c1c" }}>Margem sobre ANTT</span>
                   <span className="font-display font-bold text-sm" style={{ color: result.profitMargin >= 0 ? "#15803d" : "#b91c1c" }}>
                     {result.profitMargin >= 0 ? "+" : ""}{fmtCurrency(result.profitMargin)}
                   </span>
@@ -708,74 +845,65 @@ export default function CalculadoraFrete() {
                 </div>
               </div>
 
-              {/* Breakdown */}
+              {/* Breakdown de custos */}
               <div className="bg-card border border-border rounded-2xl overflow-hidden">
                 <div className="px-4 py-3 border-b border-border bg-slate-50/50">
                   <p className="text-xs font-bold text-muted-foreground uppercase tracking-widest flex items-center gap-1.5">
-                    <FileText className="w-3.5 h-3.5 text-primary" /> Composição do Valor
+                    <Receipt className="w-3.5 h-3.5 text-primary" /> Composição do Custo
                   </p>
                 </div>
-                <div className="p-4 space-y-2">
-                  {[
-                    { label: "Frete base", value: result.recommendedModel.baseValue },
-                    result.tollValue > 0 && { label: "Pedágio", value: result.tollValue },
-                    result.insuranceValue > 0 && { label: "Seguro de Carga", value: result.insuranceValue },
-                    result.grisValue > 0 && { label: "GRIS", value: result.grisValue },
-                    result.adValoremValue > 0 && { label: "Ad Valorem", value: result.adValoremValue },
-                    result.adminFee > 0 && { label: "Despesas Adm.", value: result.adminFee },
-                  ].filter(Boolean).map((item: any) => (
-                    <div key={item.label} className="flex justify-between text-sm">
-                      <span className="text-muted-foreground">{item.label}</span>
-                      <span className="font-semibold">{fmtCurrency(item.value)}</span>
-                    </div>
-                  ))}
-                  {result.totalAdditional > 0 && (
-                    <div className="flex justify-between text-sm border-t border-border pt-2">
-                      <span className="font-bold">Subtotal</span>
-                      <span className="font-bold">{fmtCurrency(result.subtotalBeforeTaxes)}</span>
-                    </div>
+                <div className="divide-y divide-border text-xs">
+                  <Row label="Frete Base (Frete Final)" value={result.recommendedModel.baseValue} bold />
+                  {result.tollValue > 0 && <Row label="Pedágios" value={result.tollValue} />}
+                  {result.dieselCost > 0 && (
+                    <Row label={`Diesel (${fmtNumber(result.dieselLiters, 1)}l × R$${fmtNumber(Number(form.dieselPricePerLiter), 2)}/l)`} value={result.dieselCost} />
                   )}
-                  {result.icmsValue > 0 && <div className="flex justify-between text-sm text-amber-700"><span>ICMS</span><span className="font-semibold">{fmtCurrency(result.icmsValue)}</span></div>}
-                  {result.issValue > 0 && <div className="flex justify-between text-sm text-amber-700"><span>ISS</span><span className="font-semibold">{fmtCurrency(result.issValue)}</span></div>}
-                  {result.pisCofinsValue > 0 && <div className="flex justify-between text-sm text-amber-700"><span>PIS/COFINS</span><span className="font-semibold">{fmtCurrency(result.pisCofinsValue)}</span></div>}
-                  <div className="flex justify-between border-t-2 border-primary/20 pt-2">
-                    <span className="font-display font-bold">Total Bruto</span>
-                    <span className="font-display font-bold text-primary text-lg">{fmtCurrency(result.totalGross)}</span>
-                  </div>
-                  {result.totalTaxes > 0 && (
-                    <div className="flex justify-between text-sm text-muted-foreground">
-                      <span>Total Líquido</span>
-                      <span className="font-semibold">{fmtCurrency(result.totalNet)}</span>
-                    </div>
-                  )}
+                  {result.insuranceValue > 0 && <Row label="Seguro" value={result.insuranceValue} />}
+                  {result.grisValue > 0 && <Row label="GRIS" value={result.grisValue} />}
+                  {result.adValoremValue > 0 && <Row label="Ad Valorem" value={result.adValoremValue} />}
+                  {result.adminFee > 0 && <Row label="Taxa Administrativa" value={result.adminFee} />}
+                  {result.totalAdditional > 0 && <Row label="Subtotal (Base + Custos)" value={result.subtotalBeforeTaxes} bold />}
+                  {result.icmsValue > 0 && <Row label={`ICMS (${form.icmsPercent}%)`} value={result.icmsValue} highlight="text-red-600" />}
+                  {result.issValue > 0 && <Row label={`ISS (${form.issPercent}%)`} value={result.issValue} highlight="text-red-600" />}
+                  {result.pisCofinsValue > 0 && <Row label={`PIS/COFINS (${form.pisCofinsPercent}%)`} value={result.pisCofinsValue} highlight="text-red-600" />}
+                  <Row label="Total Bruto" value={result.totalGross} bold big />
+                  <Row label={`Preço Sugerido (+${result.profitMarginPercent}%)`} value={result.suggestedPrice} bold big highlight="text-primary" />
                 </div>
               </div>
 
-              {/* Aproveitamento */}
-              <div className="bg-card border border-border rounded-2xl p-4 space-y-3">
-                <p className="text-xs font-bold text-muted-foreground uppercase tracking-widest flex items-center gap-1.5">
-                  <Truck className="w-3.5 h-3.5 text-primary" /> Carga / Veículo
-                </p>
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <p className="text-[10px] font-bold text-muted-foreground uppercase">Peso Efetivo</p>
-                    <p className="text-sm font-bold">{fmtNumber(result.effectiveWeightKg, 0)} kg</p>
-                    {result.cubedWeightKg > 0 && <p className="text-[10px] text-muted-foreground">Cubado: {fmtNumber(result.cubedWeightKg, 0)} kg</p>}
-                  </div>
-                  <div>
-                    <p className="text-[10px] font-bold text-muted-foreground uppercase">Capacidade</p>
-                    <p className="text-sm font-bold">{result.vehicleCapacityTons} t</p>
-                    <p className="text-[10px] text-muted-foreground">{result.loadFactor}% aproveitado</p>
-                  </div>
+              {/* Carga e Veículo */}
+              <div className="bg-card border border-border rounded-2xl overflow-hidden">
+                <div className="px-4 py-3 border-b border-border bg-slate-50/50">
+                  <p className="text-xs font-bold text-muted-foreground uppercase tracking-widest flex items-center gap-1.5">
+                    <Truck className="w-3.5 h-3.5 text-primary" /> Aproveitamento do Veículo
+                  </p>
                 </div>
-                <div>
-                  <div className="flex justify-between text-[10px] text-muted-foreground mb-1">
-                    <span>Aproveitamento</span>
-                    <span className={cn("font-bold", result.loadFactor > 90 ? "text-emerald-600" : result.loadFactor > 60 ? "text-primary" : "text-amber-600")}>{result.loadFactor}%</span>
+                <div className="px-4 py-4 space-y-3">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-muted-foreground">Peso efetivo</span>
+                    <span className="font-bold">{fmtNumber(result.effectiveWeightKg, 0)} kg</span>
                   </div>
-                  <div className="h-2 bg-muted rounded-full overflow-hidden">
-                    <div className={cn("h-full rounded-full transition-all", result.loadFactor > 90 ? "bg-emerald-500" : result.loadFactor > 60 ? "bg-primary" : "bg-amber-500")}
-                      style={{ width: `${Math.min(result.loadFactor, 100)}%` }} />
+                  {result.cubedWeightKg > 0 && (
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="text-muted-foreground">Peso cubado</span>
+                      <span className="font-bold">{fmtNumber(result.cubedWeightKg, 0)} kg</span>
+                    </div>
+                  )}
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-muted-foreground">Capacidade {form.vehicleType}</span>
+                    <span className="font-bold">{fmtNumber(result.vehicleCapacityTons * 1000, 0)} kg</span>
+                  </div>
+                  <div>
+                    <div className="flex items-center justify-between text-xs mb-1.5">
+                      <span className="text-muted-foreground">Aproveitamento da carga</span>
+                      <span className={cn("font-bold", result.loadFactor >= 80 ? "text-emerald-600" : result.loadFactor >= 50 ? "text-amber-600" : "text-red-500")}>
+                        {fmtNumber(result.loadFactor, 1)}%
+                      </span>
+                    </div>
+                    <div className="h-2 bg-muted rounded-full overflow-hidden">
+                      <div className={cn("h-full rounded-full transition-all", result.loadFactor >= 80 ? "bg-emerald-500" : result.loadFactor >= 50 ? "bg-amber-500" : "bg-red-400")}
+                        style={{ width: `${Math.min(result.loadFactor, 100)}%` }} />
+                    </div>
                   </div>
                 </div>
               </div>
@@ -783,6 +911,17 @@ export default function CalculadoraFrete() {
           )}
         </div>
       </div>
+    </div>
+  );
+}
+
+function Row({ label, value, bold, big, highlight }: { label: string; value: number; bold?: boolean; big?: boolean; highlight?: string }) {
+  return (
+    <div className={cn("flex items-center justify-between px-4 py-2.5", big ? "bg-muted/30" : "")}>
+      <span className={cn("text-xs", bold ? "font-bold text-foreground" : "text-muted-foreground")}>{label}</span>
+      <span className={cn("font-bold shrink-0 ml-2", big ? "text-sm" : "text-xs", highlight ?? (bold ? "text-foreground" : "text-foreground"))}>
+        {fmtCurrency(value)}
+      </span>
     </div>
   );
 }
