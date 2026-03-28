@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from "react";
+import { createPortal } from "react-dom";
 import { Loader2, MapPin, X, Building2, Search, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { motion, AnimatePresence } from "framer-motion";
@@ -84,6 +85,8 @@ export default function CityAutocomplete({
   const [activeIdx, setActiveIdx] = useState(-1);
   const [networkError, setNetworkError] = useState(false);
 
+  const [dropdownPos, setDropdownPos] = useState({ top: 0, left: 0, width: 0 });
+
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -95,16 +98,43 @@ export default function CityAutocomplete({
     if (value !== query) { setQuery(value); setSelected(!!value); }
   }, [value]);
 
-  // Fechar ao clicar fora
+  // Calcular posição do dropdown (para portal)
+  const updatePos = useCallback(() => {
+    if (!containerRef.current) return;
+    const rect = containerRef.current.getBoundingClientRect();
+    setDropdownPos({
+      top: rect.bottom + window.scrollY + 6,
+      left: rect.left + window.scrollX,
+      width: rect.width,
+    });
+  }, []);
+
   useEffect(() => {
-    const handler = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        setOpen(false); setActiveIdx(-1);
+    if (open) updatePos();
+  }, [open, updatePos]);
+
+  // Fechar ao clicar fora e reposicionar no scroll
+  useEffect(() => {
+    const handleClick = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (containerRef.current && !containerRef.current.contains(target)) {
+        // também verifica se clicou no próprio dropdown do portal
+        const portalEl = document.getElementById(`city-portal-${label}`);
+        if (!portalEl?.contains(target)) {
+          setOpen(false); setActiveIdx(-1);
+        }
       }
     };
-    document.addEventListener("mousedown", handler);
-    return () => document.removeEventListener("mousedown", handler);
-  }, []);
+    const handleScroll = () => { if (open) updatePos(); };
+    document.addEventListener("mousedown", handleClick);
+    window.addEventListener("scroll", handleScroll, true);
+    window.addEventListener("resize", updatePos);
+    return () => {
+      document.removeEventListener("mousedown", handleClick);
+      window.removeEventListener("scroll", handleScroll, true);
+      window.removeEventListener("resize", updatePos);
+    };
+  }, [open, label, updatePos]);
 
   // Detecta se a query é uma UF (ex: "SP", "RJ")
   const queriedUF = useMemo(() => {
@@ -252,100 +282,108 @@ export default function CityAutocomplete({
         </p>
       )}
 
-      {/* Dropdown */}
-      <AnimatePresence>
-        {showSuggestion && (
-          <motion.div
-            initial={{ opacity: 0, y: -4, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -4, scale: 0.98 }}
-            transition={{ duration: 0.12 }}
-            className="absolute top-full left-0 right-0 mt-1.5 bg-card border border-border rounded-2xl shadow-2xl shadow-black/10 z-[100] overflow-hidden"
-            role="listbox">
-            {/* Header do dropdown */}
-            <div className="px-3 py-2 border-b border-border/60 flex items-center justify-between">
-              <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wide">
-                {results.length} cidade{results.length !== 1 ? "s" : ""} encontrada{results.length !== 1 ? "s" : ""}
-              </span>
-              <span className="text-[10px] text-muted-foreground/50">↑↓ Enter para selecionar</span>
-            </div>
-
-            <div ref={listRef} className="max-h-64 overflow-y-auto">
-              {results.map((r, i) => {
-                const isActive = i === activeIdx;
-                const ufColor = UF_COLOR[r.uf] ?? "bg-primary/10 text-primary";
-                return (
-                  <button
-                    key={`${r.label}-${i}`}
-                    id={`city-opt-${i}`}
-                    role="option"
-                    aria-selected={isActive}
-                    onClick={() => handleSelect(r)}
-                    onMouseEnter={() => setActiveIdx(i)}
-                    className={cn(
-                      "w-full flex items-center gap-3 px-4 py-2.5 text-left transition border-b border-border/30 last:border-0",
-                      isActive ? "bg-primary/8 dark:bg-primary/15" : "hover:bg-muted/50",
-                    )}>
-                    {/* Ícone */}
-                    <div className={cn(
-                      "w-8 h-8 rounded-xl flex items-center justify-center shrink-0 transition",
-                      isActive ? "bg-primary text-white" : "bg-muted text-muted-foreground",
-                    )}>
-                      <Building2 className="w-3.5 h-3.5" />
-                    </div>
-
-                    {/* Texto */}
-                    <div className="flex-1 min-w-0">
-                      <p className={cn("text-sm font-semibold truncate", isActive ? "text-primary" : "text-foreground")}>
-                        <HighlightMatch text={r.cityName} query={query.replace(/,.*/, "").trim()} />
-                      </p>
-                      <p className="text-xs text-muted-foreground truncate mt-px">
-                        <HighlightMatch text={r.stateName} query={query} />
-                      </p>
-                    </div>
-
-                    {/* Badge UF */}
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      {r.uf && (
-                        <span className={cn("text-xs font-bold px-2 py-0.5 rounded-full", ufColor)}>
-                          {r.uf}
-                        </span>
-                      )}
-                      {isActive && <ChevronRight className="w-3.5 h-3.5 text-primary" />}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* Loading state quando não há resultados ainda */}
-      {loading && !showSuggestion && query.length >= 1 && (
-        <div className="absolute top-full left-0 right-0 mt-1.5 bg-card border border-border rounded-2xl shadow-xl z-[100] px-4 py-3 flex items-center gap-2">
-          <Loader2 className="w-4 h-4 text-primary animate-spin shrink-0" />
-          <p className="text-sm text-muted-foreground">Buscando cidades...</p>
-        </div>
+      {/* Dropdown via portal — evita conflito com Suspense/AnimatePresence */}
+      {createPortal(
+        <AnimatePresence>
+          {showSuggestion && (
+            <motion.div
+              id={`city-portal-${label}`}
+              initial={{ opacity: 0, y: -4, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -4, scale: 0.98 }}
+              transition={{ duration: 0.12 }}
+              style={{
+                position: "absolute",
+                top: dropdownPos.top,
+                left: dropdownPos.left,
+                width: dropdownPos.width,
+                zIndex: 9999,
+              }}
+              className="bg-card border border-border rounded-2xl shadow-2xl shadow-black/10 overflow-hidden"
+              role="listbox">
+              <div className="px-3 py-2 border-b border-border/60 flex items-center justify-between">
+                <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wide">
+                  {results.length} cidade{results.length !== 1 ? "s" : ""} encontrada{results.length !== 1 ? "s" : ""}
+                </span>
+                <span className="text-[10px] text-muted-foreground/50">↑↓ Enter para selecionar</span>
+              </div>
+              <div ref={listRef} className="max-h-64 overflow-y-auto">
+                {results.map((r, i) => {
+                  const isActive = i === activeIdx;
+                  const ufColor = UF_COLOR[r.uf] ?? "bg-primary/10 text-primary";
+                  return (
+                    <button
+                      key={`${r.label}-${i}`}
+                      id={`city-opt-${i}`}
+                      role="option"
+                      aria-selected={isActive}
+                      onClick={() => handleSelect(r)}
+                      onMouseEnter={() => setActiveIdx(i)}
+                      className={cn(
+                        "w-full flex items-center gap-3 px-4 py-2.5 text-left transition border-b border-border/30 last:border-0",
+                        isActive ? "bg-primary/8 dark:bg-primary/15" : "hover:bg-muted/50",
+                      )}>
+                      <div className={cn(
+                        "w-8 h-8 rounded-xl flex items-center justify-center shrink-0 transition",
+                        isActive ? "bg-primary text-white" : "bg-muted text-muted-foreground",
+                      )}>
+                        <Building2 className="w-3.5 h-3.5" />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className={cn("text-sm font-semibold truncate", isActive ? "text-primary" : "text-foreground")}>
+                          <HighlightMatch text={r.cityName} query={query.replace(/,.*/, "").trim()} />
+                        </p>
+                        <p className="text-xs text-muted-foreground truncate mt-px">
+                          <HighlightMatch text={r.stateName} query={query} />
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {r.uf && (
+                          <span className={cn("text-xs font-bold px-2 py-0.5 rounded-full", ufColor)}>
+                            {r.uf}
+                          </span>
+                        )}
+                        {isActive && <ChevronRight className="w-3.5 h-3.5 text-primary" />}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>,
+        document.body
       )}
 
-      {/* Nenhum resultado */}
-      {!loading && !networkError && open && results.length === 0 && query.length >= 2 && (
-        <div className="absolute top-full left-0 right-0 mt-1.5 bg-card border border-border rounded-2xl shadow-xl z-[100] px-4 py-3 flex items-center gap-2">
-          <MapPin className="w-4 h-4 text-muted-foreground shrink-0" />
-          <p className="text-sm text-muted-foreground">Nenhuma cidade encontrada para "<strong>{query}</strong>"</p>
-        </div>
-      )}
-
-      {/* Erro de rede */}
-      {networkError && query.length >= 1 && (
-        <div className="absolute top-full left-0 right-0 mt-1.5 bg-amber-50 border border-amber-200 rounded-2xl shadow-xl z-[100] px-4 py-3 flex items-center gap-2">
-          <MapPin className="w-4 h-4 text-amber-600 shrink-0" />
-          <div>
-            <p className="text-sm text-amber-800 font-semibold">Busca indisponível no momento</p>
-            <p className="text-xs text-amber-700">Digite a cidade e preencha a distância manualmente</p>
-          </div>
-        </div>
+      {/* Loading / sem resultado / erro — também via portal */}
+      {createPortal(
+        <>
+          {loading && !showSuggestion && query.length >= 1 && (
+            <div style={{ position: "absolute", top: dropdownPos.top, left: dropdownPos.left, width: dropdownPos.width, zIndex: 9999 }}
+              className="bg-card border border-border rounded-2xl shadow-xl px-4 py-3 flex items-center gap-2">
+              <Loader2 className="w-4 h-4 text-primary animate-spin shrink-0" />
+              <p className="text-sm text-muted-foreground">Buscando cidades...</p>
+            </div>
+          )}
+          {!loading && !networkError && open && results.length === 0 && query.length >= 2 && (
+            <div style={{ position: "absolute", top: dropdownPos.top, left: dropdownPos.left, width: dropdownPos.width, zIndex: 9999 }}
+              className="bg-card border border-border rounded-2xl shadow-xl px-4 py-3 flex items-center gap-2">
+              <MapPin className="w-4 h-4 text-muted-foreground shrink-0" />
+              <p className="text-sm text-muted-foreground">Nenhuma cidade encontrada para "<strong>{query}</strong>"</p>
+            </div>
+          )}
+          {networkError && query.length >= 1 && (
+            <div style={{ position: "absolute", top: dropdownPos.top, left: dropdownPos.left, width: dropdownPos.width, zIndex: 9999 }}
+              className="bg-amber-50 border border-amber-200 rounded-2xl shadow-xl px-4 py-3 flex items-center gap-2">
+              <MapPin className="w-4 h-4 text-amber-600 shrink-0" />
+              <div>
+                <p className="text-sm text-amber-800 font-semibold">Busca indisponível no momento</p>
+                <p className="text-xs text-amber-700">Digite a cidade e preencha a distância manualmente</p>
+              </div>
+            </div>
+          )}
+        </>,
+        document.body
       )}
     </div>
   );

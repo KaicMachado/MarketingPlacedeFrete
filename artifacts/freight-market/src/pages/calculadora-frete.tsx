@@ -603,21 +603,17 @@ export default function CalculadoraFrete() {
             <div className="space-y-4 mt-2">
               {/* Cities */}
               <div className="grid grid-cols-1 gap-3">
-                <Suspense fallback={<div className="h-11 rounded-xl bg-muted animate-pulse" />}>
-                  <CityAutocomplete label="Cidade de Origem *" placeholder="Ex: São Paulo, SP"
-                    value={form.originLabel} onSelect={handleOriginSelect}
-                    onClear={() => { setOriginGeo(null); setForm(p => ({ ...p, originLabel: "" })); setRoutes([]); }} />
-                </Suspense>
+                <CityAutocomplete label="Cidade de Origem *" placeholder="Ex: São Paulo, SP"
+                  value={form.originLabel} onSelect={handleOriginSelect}
+                  onClear={() => { setOriginGeo(null); setForm(p => ({ ...p, originLabel: "" })); setRoutes([]); }} />
                 <div className="flex items-center gap-2">
                   <div className="flex-1 h-px bg-border" />
                   <ArrowRight className="w-4 h-4 text-muted-foreground/40" />
                   <div className="flex-1 h-px bg-border" />
                 </div>
-                <Suspense fallback={<div className="h-11 rounded-xl bg-muted animate-pulse" />}>
-                  <CityAutocomplete label="Cidade de Destino *" placeholder="Ex: Curitiba, PR"
-                    value={form.destinationLabel} onSelect={handleDestSelect}
-                    onClear={() => { setDestGeo(null); setForm(p => ({ ...p, destinationLabel: "" })); setRoutes([]); }} />
-                </Suspense>
+                <CityAutocomplete label="Cidade de Destino *" placeholder="Ex: Curitiba, PR"
+                  value={form.destinationLabel} onSelect={handleDestSelect}
+                  onClear={() => { setDestGeo(null); setForm(p => ({ ...p, destinationLabel: "" })); setRoutes([]); }} />
               </div>
 
               {/* Manual distance (fallback) */}
