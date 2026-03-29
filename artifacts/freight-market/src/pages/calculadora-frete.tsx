@@ -1,4 +1,4 @@
-import { useState, useCallback, lazy, Suspense } from "react";
+import { useState, useCallback, useEffect, lazy, Suspense } from "react";
 import { cn } from "@/lib/utils";
 import { fetchOSRMRoutes, type RouteInfo, type GeoPoint, getAxleCategory } from "@/lib/route-utils";
 import { fetchRealTolls, type RealTollEstimate } from "@/lib/toll-overpass";
@@ -10,7 +10,7 @@ import {
   AlertTriangle, CheckCircle2, TrendingUp, ChevronDown, ChevronUp,
   Loader2, RefreshCcw, Info, BarChart3, BadgeCheck, Receipt, FileText,
   Route, Building2, Car, Clock, AlertCircle, Shield, Fuel, Scale,
-  MapPin, ArrowRight, Database, Wifi, WifiOff, ChevronRight, ExternalLink,
+  MapPin, ArrowRight, ArrowLeftRight, Database, Wifi, WifiOff, ChevronRight, ExternalLink,
 } from "lucide-react";
 
 const CityAutocomplete = lazy(() => import("@/components/city-autocomplete"));
@@ -183,6 +183,11 @@ export default function CalculadoraFrete() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Tipo de percurso — ida simples ou ida e volta
+  const [roundTrip, setRoundTrip] = useState(false);
+  const [baseDistanceKm, setBaseDistanceKm] = useState("");
+  const [baseTollValue, setBaseTollValue] = useState("");
+
   const set = (k: string) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
     setForm(p => ({ ...p, [k]: e.target.value }));
   const setBool = (k: string) => (v: boolean) => setForm(p => ({ ...p, [k]: v }));
@@ -204,16 +209,29 @@ export default function CalculadoraFrete() {
   const criticalAlerts = alerts.filter(a => a.severity === "danger").length;
   const warningAlerts = alerts.filter(a => a.severity === "warning").length;
 
+  // Sincroniza distância e pedágio no form quando round trip ou base values mudam
+  useEffect(() => {
+    if (!baseDistanceKm) return;
+    const mult = roundTrip ? 2 : 1;
+    setForm(p => ({
+      ...p,
+      distanceKm: String(Math.round(Number(baseDistanceKm) * mult)),
+      ...(baseTollValue ? { tollValue: String((Number(baseTollValue) * mult).toFixed(2)) } : {}),
+    }));
+  }, [roundTrip, baseDistanceKm, baseTollValue]);
+
   const handleOriginSelect = useCallback((city: CityResult) => {
     setOriginGeo({ lat: parseFloat(city.lat), lng: parseFloat(city.lon), label: city.label, uf: city.uf });
     setForm(p => ({ ...p, originLabel: city.label }));
     setRoutes([]); setRouteError(null); setSelectedRoute(0);
+    setBaseDistanceKm(""); setBaseTollValue("");
   }, []);
 
   const handleDestSelect = useCallback((city: CityResult) => {
     setDestGeo({ lat: parseFloat(city.lat), lng: parseFloat(city.lon), label: city.label, uf: city.uf });
     setForm(p => ({ ...p, destinationLabel: city.label }));
     setRoutes([]); setRouteError(null); setSelectedRoute(0);
+    setBaseDistanceKm(""); setBaseTollValue("");
   }, []);
 
   const fetchRoutes = useCallback(async () => {
@@ -224,11 +242,9 @@ export default function CalculadoraFrete() {
       setRoutes(rs); setSelectedRoute(0);
       const primary = rs[0];
       if (primary) {
-        setForm(p => ({
-          ...p,
-          distanceKm: String(Math.round(primary.distanceKm)),
-          tollValue: String(primary.tolls.totalValue.toFixed(2)),
-        }));
+        // Armazena valores base (1x) — o useEffect aplica o multiplicador de ida/volta
+        setBaseDistanceKm(String(Math.round(primary.distanceKm)));
+        setBaseTollValue(String(primary.tolls.totalValue.toFixed(2)));
         // Busca pedágios reais via Overpass em background para cada rota
         setLoadingTolls(true);
         Promise.all(rs.map((r, idx) =>
@@ -240,9 +256,9 @@ export default function CalculadoraFrete() {
           for (const res of results) {
             if (res) {
               map[res.idx] = res.toll;
-              // Atualiza o campo de pedágios com o valor real da rota selecionada
+              // Atualiza pedágio base da rota principal — useEffect aplica multiplicador
               if (res.idx === 0) {
-                setForm(p => ({ ...p, tollValue: String(res.toll.totalValue.toFixed(2)) }));
+                setBaseTollValue(String(res.toll.totalValue.toFixed(2)));
               }
             }
           }
@@ -258,11 +274,9 @@ export default function CalculadoraFrete() {
     const r = routes[idx];
     if (r) {
       const tollVal = realTolls[idx]?.totalValue ?? r.tolls.totalValue;
-      setForm(p => ({
-        ...p,
-        distanceKm: String(Math.round(r.distanceKm)),
-        tollValue: String(tollVal.toFixed(2)),
-      }));
+      // Atualiza valores base — useEffect aplica multiplicador de ida/volta
+      setBaseDistanceKm(String(Math.round(r.distanceKm)));
+      setBaseTollValue(String(tollVal.toFixed(2)));
     }
   }, [routes, realTolls]);
 
@@ -605,19 +619,71 @@ export default function CalculadoraFrete() {
               </span>
             ) : undefined}>
             <div className="space-y-4 mt-2">
+              {/* Tipo de percurso */}
+              <div className="flex rounded-2xl border border-border overflow-hidden bg-muted/20 p-0.5 gap-0.5">
+                <button
+                  type="button"
+                  onClick={() => setRoundTrip(false)}
+                  className={cn(
+                    "flex-1 h-9 flex items-center justify-center gap-1.5 rounded-xl text-sm font-semibold transition",
+                    !roundTrip
+                      ? "bg-white shadow text-primary border border-border"
+                      : "text-muted-foreground hover:bg-muted/50",
+                  )}>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                  Somente Ida
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRoundTrip(true)}
+                  className={cn(
+                    "flex-1 h-9 flex items-center justify-center gap-1.5 rounded-xl text-sm font-semibold transition",
+                    roundTrip
+                      ? "bg-amber-500 shadow text-white"
+                      : "text-muted-foreground hover:bg-muted/50",
+                  )}>
+                  <ArrowLeftRight className="w-3.5 h-3.5" />
+                  Ida e Volta
+                </button>
+              </div>
+
+              {/* Destaque da distância ida e volta */}
+              {roundTrip && baseDistanceKm && (
+                <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-800">
+                  <ArrowLeftRight className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                  <span>
+                    Trecho: <strong>{Number(baseDistanceKm).toLocaleString("pt-BR")} km</strong>
+                    {" × 2 = "}
+                    Total: <strong>{(Number(baseDistanceKm) * 2).toLocaleString("pt-BR")} km</strong>
+                    {baseTollValue && Number(baseTollValue) > 0 && (
+                      <span>
+                        {" · Pedágio total: "}
+                        <strong>
+                          {(Number(baseTollValue) * 2).toLocaleString("pt-BR", {
+                            style: "currency", currency: "BRL",
+                          })}
+                        </strong>
+                      </span>
+                    )}
+                  </span>
+                </div>
+              )}
+
               {/* Cities */}
               <div className="grid grid-cols-1 gap-3">
                 <CityAutocomplete label="Cidade de Origem *" placeholder="Ex: São Paulo, SP"
                   value={form.originLabel} onSelect={handleOriginSelect}
-                  onClear={() => { setOriginGeo(null); setForm(p => ({ ...p, originLabel: "" })); setRoutes([]); }} />
+                  onClear={() => { setOriginGeo(null); setForm(p => ({ ...p, originLabel: "" })); setRoutes([]); setBaseDistanceKm(""); setBaseTollValue(""); }} />
                 <div className="flex items-center gap-2">
                   <div className="flex-1 h-px bg-border" />
-                  <ArrowRight className="w-4 h-4 text-muted-foreground/40" />
+                  {roundTrip
+                    ? <ArrowLeftRight className="w-4 h-4 text-amber-500" />
+                    : <ArrowRight className="w-4 h-4 text-muted-foreground/40" />}
                   <div className="flex-1 h-px bg-border" />
                 </div>
                 <CityAutocomplete label="Cidade de Destino *" placeholder="Ex: Curitiba, PR"
                   value={form.destinationLabel} onSelect={handleDestSelect}
-                  onClear={() => { setDestGeo(null); setForm(p => ({ ...p, destinationLabel: "" })); setRoutes([]); }} />
+                  onClear={() => { setDestGeo(null); setForm(p => ({ ...p, destinationLabel: "" })); setRoutes([]); setBaseDistanceKm(""); setBaseTollValue(""); }} />
               </div>
 
               {/* Manual distance (fallback) */}
