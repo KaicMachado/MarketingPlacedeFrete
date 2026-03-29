@@ -1000,6 +1000,21 @@ export default function CalculadoraFrete() {
             </div>
           </Section>
 
+          {/* Error */}
+          {error && (
+            <div className="flex items-center gap-3 px-4 py-3 rounded-2xl bg-red-50 border border-red-200 text-red-700">
+              <AlertCircle className="w-5 h-5 shrink-0" />
+              <p className="text-sm font-semibold">{error}</p>
+            </div>
+          )}
+
+          {/* Calculate button */}
+          <button onClick={calculate} disabled={loading}
+            className="w-full h-14 flex items-center justify-center gap-3 bg-primary text-white rounded-2xl font-display font-bold text-base hover:bg-primary/90 transition shadow-lg shadow-primary/25 disabled:opacity-60">
+            {loading ? <Loader2 className="w-5 h-5 animate-spin" /> : <Calculator className="w-5 h-5" />}
+            Calcular Frete
+          </button>
+
           {/* ══ 9. ALERTAS DA ROTA ══ */}
           {routes.length > 0 && alerts.length > 0 && (
             <Section num={9} title="Alertas da Rota" icon={AlertTriangle}
@@ -1017,21 +1032,6 @@ export default function CalculadoraFrete() {
               </div>
             </Section>
           )}
-
-          {/* Error */}
-          {error && (
-            <div className="flex items-center gap-3 px-4 py-3 rounded-2xl bg-red-50 border border-red-200 text-red-700">
-              <AlertCircle className="w-5 h-5 shrink-0" />
-              <p className="text-sm font-semibold">{error}</p>
-            </div>
-          )}
-
-          {/* Calculate button */}
-          <button onClick={calculate} disabled={loading}
-            className="w-full h-14 flex items-center justify-center gap-3 bg-primary text-white rounded-2xl font-display font-bold text-base hover:bg-primary/90 transition shadow-lg shadow-primary/25 disabled:opacity-60">
-            {loading ? <Loader2 className="w-5 h-5 animate-spin" /> : <Calculator className="w-5 h-5" />}
-            Calcular Frete
-          </button>
         </div>
 
         {/* ─── RESULTADO ─── */}
