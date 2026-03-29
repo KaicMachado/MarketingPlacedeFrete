@@ -102,13 +102,18 @@ function Section({
         </div>
         {open ? <ChevronUp className="w-4 h-4 text-muted-foreground shrink-0" /> : <ChevronDown className="w-4 h-4 text-muted-foreground shrink-0" />}
       </button>
-      <AnimatePresence>
-        {open && (
-          <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden">
-            <div className="px-5 pb-5 pt-2 border-t border-border/50">{children}</div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {/* CSS grid-rows transition — sem AnimatePresence/motion para evitar conflito com Suspense */}
+      <div
+        style={{
+          display: "grid",
+          gridTemplateRows: open ? "1fr" : "0fr",
+          transition: "grid-template-rows 0.25s ease",
+        }}
+      >
+        <div className="overflow-hidden">
+          <div className="px-5 pb-5 pt-2 border-t border-border/50">{children}</div>
+        </div>
+      </div>
     </div>
   );
 }
