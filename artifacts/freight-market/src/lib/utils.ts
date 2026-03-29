@@ -16,7 +16,7 @@ export function formatWeight(weight: number) {
   return `${new Intl.NumberFormat("pt-BR").format(weight)} kg`;
 }
 
-export function getAuthOptions(_token?: string) {
+export function getAuthOptions(_token?: string | null) {
   const token = localStorage.getItem("token");
   return {
     headers: {

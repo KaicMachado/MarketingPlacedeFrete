@@ -29,7 +29,7 @@ export default function Login() {
   const { mutate: login, isPending } = useLogin({
     mutation: {
       onSuccess: (data) => {
-        authenticate(data.token, data.user);
+        authenticate(data.token, data.user as any);
         toast({ title: "Bem-vindo de volta!", description: "Login realizado com sucesso." });
         setLocation("/dashboard");
       },

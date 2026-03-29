@@ -172,7 +172,7 @@ export default function Register() {
   const { mutate: register, isPending } = useRegister({
     mutation: {
       onSuccess: (data) => {
-        authenticate(data.token, data.user);
+        authenticate(data.token, data.user as any);
         toast({ title: "Conta criada!", description: "Bem-vindo ao FreteFácil." });
         setLocation("/dashboard");
       },
