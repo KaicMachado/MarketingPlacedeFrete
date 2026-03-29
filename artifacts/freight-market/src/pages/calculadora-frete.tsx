@@ -5,6 +5,7 @@ import { fetchRealTolls, type RealTollEstimate } from "@/lib/toll-overpass";
 import { getAlertsForRoute, VEHICLE_AXLES } from "@/lib/route-alerts";
 import type { CityResult } from "@/components/city-autocomplete";
 import { ErrorBoundary } from "@/components/ui/error-boundary";
+import { useAuth } from "@/contexts/auth-context";
 import {
   Calculator, Truck, Package, Navigation, DollarSign, ShieldCheck,
   AlertTriangle, CheckCircle2, TrendingUp, ChevronDown, ChevronUp,
@@ -12,6 +13,7 @@ import {
   Route, Building2, Car, Clock, AlertCircle, Shield, Fuel, Scale,
   MapPin, ArrowRight, ArrowLeftRight, Plus, Trash2,
   Database, Wifi, WifiOff, ChevronRight, ExternalLink,
+  BookmarkPlus, BookmarkCheck, History, X,
 } from "lucide-react";
 
 const CityAutocomplete = lazy(() => import("@/components/city-autocomplete"));
@@ -201,8 +203,26 @@ function LegInfoBar({ leg }: { leg: LegResult }) {
   );
 }
 
+// ─── Types ────────────────────────────────────────────────────────────────────
+interface HistoryItem {
+  id: string;
+  label: string | null;
+  origin: string;
+  destination: string;
+  distanceKm: number;
+  vehicleType: string;
+  cargoType: string;
+  weightKg: number;
+  anttMinimum: number;
+  totalGross: number;
+  suggestedPrice: number;
+  tollValue: number;
+  createdAt: string;
+}
+
 // ─── Component ───────────────────────────────────────────────────────────────
 export default function CalculadoraFrete() {
+  const { token } = useAuth();
   const [form, setForm] = useState(DEFAULT_FORM);
   const [originGeo, setOriginGeo] = useState<GeoPoint | null>(null);
   const [destGeo, setDestGeo] = useState<GeoPoint | null>(null);
@@ -224,6 +244,15 @@ export default function CalculadoraFrete() {
   // Multi-stop
   const [extraStops, setExtraStops] = useState<ExtraStop[]>([]);
   const [legResults, setLegResults] = useState<LegResult[]>([]);
+
+  // Salvar cálculo
+  const [saving, setSaving] = useState(false);
+  const [savedId, setSavedId] = useState<string | null>(null);
+  const [showSaveModal, setShowSaveModal] = useState(false);
+  const [saveLabel, setSaveLabel] = useState("");
+  const [history, setHistory] = useState<HistoryItem[]>([]);
+  const [loadingHistory, setLoadingHistory] = useState(false);
+  const [lastInput, setLastInput] = useState<any>(null);
 
   const set = (k: string) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
     setForm(p => ({ ...p, [k]: e.target.value }));
@@ -408,10 +437,64 @@ export default function CalculadoraFrete() {
         }),
       });
       if (!res.ok) { const d = await res.json(); throw new Error(d.message || "Erro no cálculo"); }
-      setResult(await res.json());
+      const calcResult = await res.json();
+      setResult(calcResult);
+      setSavedId(null);
+      setLastInput({
+        origin: form.originLabel || "Origem",
+        destination: form.destinationLabel || "Destino",
+        distanceKm: Number(form.distanceKm),
+        cargoType: form.cargoType,
+        weightKg: Number(form.weightKg),
+        vehicleType: form.vehicleType,
+        operationType: form.operationType,
+        tollValue: form.tollValue ? Number(form.tollValue) : 0,
+        isDangerousCargo: form.isDangerousCargo,
+      });
     } catch (e: any) { setError(e.message); }
     finally { setLoading(false); }
   }, [form, effectiveConsumption]);
+
+  const loadHistory = useCallback(async () => {
+    if (!token) return;
+    setLoadingHistory(true);
+    try {
+      const res = await fetch("/api/freight-calculator/history", {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.ok) setHistory(await res.json());
+    } finally { setLoadingHistory(false); }
+  }, [token]);
+
+  useEffect(() => { if (token) loadHistory(); }, [token, loadHistory]);
+
+  const handleSave = useCallback(async () => {
+    if (!token || !result || !lastInput) return;
+    setSaving(true);
+    try {
+      const res = await fetch("/api/freight-calculator/save", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ input: lastInput, result, label: saveLabel.trim() || null }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setSavedId(data.id);
+        setShowSaveModal(false);
+        setSaveLabel("");
+        await loadHistory();
+      }
+    } finally { setSaving(false); }
+  }, [token, result, lastInput, saveLabel, loadHistory]);
+
+  const deleteHistoryItem = useCallback(async (id: string) => {
+    if (!token) return;
+    await fetch(`/api/freight-calculator/history/${id}`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    setHistory(h => h.filter(i => i.id !== id));
+  }, [token]);
 
   const resetAll = () => {
     setForm(DEFAULT_FORM); setOriginGeo(null); setDestGeo(null);
@@ -1210,10 +1293,127 @@ export default function CalculadoraFrete() {
                   </div>
                 </div>
               </div>
+
+              {/* Botão Salvar Cálculo */}
+              {token && (
+                <div className="flex items-center gap-2">
+                  {savedId ? (
+                    <div className="flex-1 flex items-center gap-2 bg-emerald-50 border border-emerald-200 rounded-2xl px-4 py-3">
+                      <BookmarkCheck className="w-4 h-4 text-emerald-600 shrink-0" />
+                      <span className="text-sm font-semibold text-emerald-700">Cálculo salvo com sucesso!</span>
+                    </div>
+                  ) : (
+                    <button
+                      onClick={() => setShowSaveModal(true)}
+                      className="flex-1 flex items-center justify-center gap-2 bg-card border border-border hover:border-primary/50 hover:bg-primary/5 rounded-2xl px-4 py-3 transition group"
+                    >
+                      <BookmarkPlus className="w-4 h-4 text-muted-foreground group-hover:text-primary transition" />
+                      <span className="text-sm font-semibold text-muted-foreground group-hover:text-primary transition">
+                        Salvar este Cálculo
+                      </span>
+                    </button>
+                  )}
+                </div>
+              )}
+              {!token && (
+                <div className="flex items-center gap-2 bg-muted/40 border border-border rounded-2xl px-4 py-3">
+                  <BookmarkPlus className="w-4 h-4 text-muted-foreground shrink-0" />
+                  <span className="text-xs text-muted-foreground">Faça login para salvar seus cálculos</span>
+                </div>
+              )}
             </div>
           )}
         </div>
+
+        {/* ─── HISTÓRICO ─── */}
+        {token && history.length > 0 && (
+          <div className="xl:col-span-2">
+            <div className="bg-card border border-border rounded-3xl overflow-hidden">
+              <div className="px-5 py-4 border-b border-border flex items-center gap-2">
+                <History className="w-4 h-4 text-primary" />
+                <span className="font-display font-bold text-sm">Histórico de Cálculos</span>
+                <span className="ml-auto text-xs text-muted-foreground">{history.length} salvo{history.length > 1 ? "s" : ""}</span>
+                {loadingHistory && <Loader2 className="w-3.5 h-3.5 text-muted-foreground animate-spin" />}
+              </div>
+              <div className="divide-y divide-border">
+                {history.map(h => (
+                  <div key={h.id} className="px-4 py-3 flex items-start gap-3 hover:bg-muted/20 transition">
+                    <div className="w-8 h-8 rounded-xl bg-primary/10 flex items-center justify-center shrink-0 mt-0.5">
+                      <Truck className="w-4 h-4 text-primary" />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2 mb-0.5">
+                        {h.label && <span className="text-xs font-bold text-foreground truncate">{h.label}</span>}
+                        <span className="text-[10px] text-muted-foreground font-medium bg-muted px-1.5 py-0.5 rounded shrink-0">{h.vehicleType}</span>
+                      </div>
+                      <p className="text-xs text-muted-foreground truncate">
+                        {h.origin} → {h.destination} · {fmtNumber(h.distanceKm, 0)} km
+                      </p>
+                      <div className="flex items-center gap-3 mt-1">
+                        <span className="text-[10px] text-muted-foreground">ANTT: <span className="font-semibold text-foreground">{fmtCurrency(h.anttMinimum)}</span></span>
+                        <span className="text-[10px] text-muted-foreground">Total: <span className="font-bold text-emerald-700">{fmtCurrency(h.totalGross)}</span></span>
+                        <span className="text-[10px] text-muted-foreground ml-auto">
+                          {new Date(h.createdAt).toLocaleDateString("pt-BR")}
+                        </span>
+                      </div>
+                    </div>
+                    <button
+                      onClick={() => deleteHistoryItem(h.id)}
+                      className="p-1.5 rounded-lg hover:bg-red-50 hover:text-red-500 text-muted-foreground transition shrink-0"
+                      title="Excluir">
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
       </div>
+
+      {/* ─── MODAL SALVAR ─── */}
+      {showSaveModal && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-4" onClick={() => setShowSaveModal(false)}>
+          <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" />
+          <div className="relative bg-card border border-border rounded-3xl p-6 w-full max-w-sm shadow-2xl" onClick={e => e.stopPropagation()}>
+            <div className="flex items-center gap-3 mb-4">
+              <div className="w-10 h-10 rounded-2xl bg-primary/10 flex items-center justify-center">
+                <BookmarkPlus className="w-5 h-5 text-primary" />
+              </div>
+              <div className="flex-1">
+                <p className="font-display font-bold text-foreground">Salvar Cálculo</p>
+                <p className="text-xs text-muted-foreground">Adicione um nome para identificar</p>
+              </div>
+              <button onClick={() => setShowSaveModal(false)} className="p-1.5 rounded-lg hover:bg-muted transition">
+                <X className="w-4 h-4 text-muted-foreground" />
+              </button>
+            </div>
+            <input
+              type="text"
+              value={saveLabel}
+              onChange={e => setSaveLabel(e.target.value)}
+              onKeyDown={e => e.key === "Enter" && !saving && handleSave()}
+              placeholder="Ex: SP → RJ, Carreta 25t (opcional)"
+              className="w-full border border-border rounded-xl px-4 py-2.5 text-sm bg-background focus:outline-none focus:ring-2 focus:ring-primary/40 mb-4"
+              autoFocus
+            />
+            <div className="flex gap-2">
+              <button
+                onClick={() => setShowSaveModal(false)}
+                className="flex-1 border border-border rounded-xl py-2.5 text-sm font-semibold text-muted-foreground hover:bg-muted transition">
+                Cancelar
+              </button>
+              <button
+                onClick={handleSave}
+                disabled={saving}
+                className="flex-1 bg-primary text-white rounded-xl py-2.5 text-sm font-bold hover:bg-primary/90 transition disabled:opacity-50 flex items-center justify-center gap-2">
+                {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <BookmarkPlus className="w-4 h-4" />}
+                {saving ? "Salvando..." : "Salvar"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

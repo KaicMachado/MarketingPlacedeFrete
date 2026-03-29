@@ -1,5 +1,9 @@
 import { Injectable, Inject, BadRequestException } from '@nestjs/common';
 import { getAnttMinimum2026, BASE_COST_PER_KM, VEHICLE_CAPACITY_TONS, ICMS_RATES, getAnttTableSummary } from './antt-table.js';
+import { db } from '@workspace/db';
+import { freightCalculationsTable } from '@workspace/db';
+import { eq, desc } from 'drizzle-orm';
+import { randomUUID } from 'crypto';
 
 export interface FreightCalculatorInput {
   origin: string;
@@ -244,6 +248,58 @@ export class FreightCalculatorService {
       dieselLiters: Math.round(dieselLiters * 10) / 10,
       consumptionKmPerL: actualConsumption,
     };
+  }
+
+  async saveCalculation(userId: string, input: FreightCalculatorInput, result: FreightCalculatorResult, label?: string) {
+    const id = randomUUID();
+    await db.insert(freightCalculationsTable).values({
+      id,
+      userId,
+      label: label ?? null,
+      origin: input.origin,
+      destination: input.destination,
+      distanceKm: input.distanceKm,
+      vehicleType: input.vehicleType,
+      cargoType: input.cargoType,
+      weightKg: input.weightKg,
+      anttMinimum: result.anttMinimum,
+      totalGross: result.totalGross,
+      suggestedPrice: result.suggestedPrice,
+      tollValue: result.tollValue,
+      snapshot: { input, result } as any,
+    });
+    return { id, saved: true };
+  }
+
+  async getHistory(userId: string, limit = 20) {
+    const rows = await db
+      .select({
+        id: freightCalculationsTable.id,
+        label: freightCalculationsTable.label,
+        origin: freightCalculationsTable.origin,
+        destination: freightCalculationsTable.destination,
+        distanceKm: freightCalculationsTable.distanceKm,
+        vehicleType: freightCalculationsTable.vehicleType,
+        cargoType: freightCalculationsTable.cargoType,
+        weightKg: freightCalculationsTable.weightKg,
+        anttMinimum: freightCalculationsTable.anttMinimum,
+        totalGross: freightCalculationsTable.totalGross,
+        suggestedPrice: freightCalculationsTable.suggestedPrice,
+        tollValue: freightCalculationsTable.tollValue,
+        createdAt: freightCalculationsTable.createdAt,
+      })
+      .from(freightCalculationsTable)
+      .where(eq(freightCalculationsTable.userId, userId))
+      .orderBy(desc(freightCalculationsTable.createdAt))
+      .limit(limit);
+    return rows;
+  }
+
+  async deleteCalculation(userId: string, id: string) {
+    await db
+      .delete(freightCalculationsTable)
+      .where(eq(freightCalculationsTable.id, id));
+    return { deleted: true };
   }
 
   getAnttTable() {

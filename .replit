@@ -1,4 +1,4 @@
-modules = ["nodejs-24"]
+modules = ["nodejs-24", "postgresql-16"]
 
 [[artifacts]]
 id = "artifacts/api-server"
@@ -31,3 +31,6 @@ timeoutMs = 20000
 SUPABASE_URL = "https://vwdxvgxfitpiwxkeqwfl.supabase.co"
 VITE_SUPABASE_URL = "https://vwdxvgxfitpiwxkeqwfl.supabase.co"
 VITE_SUPABASE_ANON_KEY = "sb_publishable__URcLoNLppl00t_UtYE02A_mS8BVzSW"
+
+[nix]
+channel = "stable-25_05"
