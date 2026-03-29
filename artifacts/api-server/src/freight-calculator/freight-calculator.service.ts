@@ -181,11 +181,13 @@ export class FreightCalculatorService {
     const dieselLiters = actualConsumption > 0 ? km / actualConsumption : 0;
     const dieselCost = dieselLiters > 0 ? dieselLiters * dieselPricePerLiter : 0;
 
-    // ── Custos adicionais ─────────────────────────────────────────
+    // ── Custos adicionais (cobráveis do cliente) ──────────────────
+    // Diesel NÃO entra no frete: já está embutido no CCD da tabela ANTT.
+    // É exibido como custo operacional informativo.
     const calcInsurance = (insurancePercent / 100) * (cargoValue || baseForAdditionals);
     const calcGris = (grisPercent / 100) * (cargoValue || baseForAdditionals);
     const calcAdValorem = (adValoremPercent / 100) * (cargoValue || baseForAdditionals);
-    const totalAdditional = tollValue + dieselCost + calcInsurance + calcGris + calcAdValorem + adminFee;
+    const totalAdditional = tollValue + calcInsurance + calcGris + calcAdValorem + adminFee;
     const subtotalBeforeTaxes = baseForAdditionals + totalAdditional;
 
     // ── ICMS ──────────────────────────────────────────────────────

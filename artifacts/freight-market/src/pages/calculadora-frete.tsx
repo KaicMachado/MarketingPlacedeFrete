@@ -160,7 +160,7 @@ const DEFAULT_FORM = {
   // Seção 6 – Margem
   desiredMarginPercent: "15",
   // Seção 7 – Diesel
-  dieselPricePerLiter: "6.39",
+  dieselPricePerLiter: "7.35",
   consumptionKmPerL: "",
   // Seção 8 – Rota
   originLabel: "",
@@ -653,21 +653,28 @@ export default function CalculadoraFrete() {
           </Section>
 
           {/* ══ 7. CUSTO DE DIESEL ══ */}
-          <Section num={7} title="Custo de Diesel" icon={Fuel}
+          <Section num={7} title="Custo Operacional de Diesel" icon={Fuel}
             accent="bg-orange-600"
             defaultOpen={false}
             badge={
               dieselCostEstimate > 0 ? (
                 <span className="ml-2 text-[10px] font-bold text-orange-700 bg-orange-100 px-2 py-0.5 rounded-full">
-                  ≈ {fmtCurrency(dieselCostEstimate)}
+                  ≈ {fmtCurrency(dieselCostEstimate)} (informativo)
                 </span>
               ) : undefined
             }>
             <div className="space-y-3 mt-2">
+              <div className="flex items-start gap-2 px-3 py-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs">
+                <Fuel className="w-3.5 h-3.5 mt-0.5 shrink-0 text-amber-600" />
+                <span>
+                  O custo de diesel <strong>não é somado ao frete</strong> — já está incluído no CCD da tabela ANTT (Portaria SUROC nº 4/2026).
+                  Use esses valores como controle interno de custos operacionais.
+                </span>
+              </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <Label tip="Preço médio do óleo diesel na região do trajeto">Preço do Diesel (R$/l)</Label>
-                  <Input type="number" placeholder="6.39" step="0.01" value={form.dieselPricePerLiter} onChange={set("dieselPricePerLiter")} />
+                  <Input type="number" placeholder="7.35" step="0.01" value={form.dieselPricePerLiter} onChange={set("dieselPricePerLiter")} />
                 </div>
                 <div>
                   <Label tip={`Valor padrão para ${form.vehicleType}: ${VEHICLE_CONSUMPTION_KML[form.vehicleType] ?? 5.5} km/l`}>
@@ -691,7 +698,7 @@ export default function CalculadoraFrete() {
                       </span>
                     </div>
                     <div className="flex justify-between text-xs border-t border-orange-200 pt-2 mt-1">
-                      <span className="text-orange-700 font-bold uppercase tracking-wide">Custo diesel estimado:</span>
+                      <span className="text-orange-700 font-bold uppercase tracking-wide">Custo diesel estimado (informativo):</span>
                       <span className="font-display font-bold text-sm text-orange-800">{fmtCurrency(dieselCostEstimate)}</span>
                     </div>
                   </>
@@ -1142,9 +1149,6 @@ export default function CalculadoraFrete() {
                 <div className="divide-y divide-border text-xs">
                   <Row label="Frete Base (Frete Final)" value={result.recommendedModel.baseValue} bold />
                   {result.tollValue > 0 && <Row label="Pedágios" value={result.tollValue} />}
-                  {result.dieselCost > 0 && (
-                    <Row label={`Diesel (${fmtNumber(result.dieselLiters, 1)}l × R$${fmtNumber(Number(form.dieselPricePerLiter), 2)}/l)`} value={result.dieselCost} />
-                  )}
                   {result.insuranceValue > 0 && <Row label="Seguro" value={result.insuranceValue} />}
                   {result.grisValue > 0 && <Row label="GRIS" value={result.grisValue} />}
                   {result.adValoremValue > 0 && <Row label="Ad Valorem" value={result.adValoremValue} />}
@@ -1156,6 +1160,18 @@ export default function CalculadoraFrete() {
                   <Row label="Total Bruto" value={result.totalGross} bold big />
                   <Row label={`Preço Sugerido (+${result.profitMarginPercent}%)`} value={result.suggestedPrice} bold big highlight="text-primary" />
                 </div>
+                {result.dieselCost > 0 && (
+                  <div className="px-4 py-3 bg-amber-50 border-t border-amber-200">
+                    <p className="text-[10px] font-bold text-amber-700 uppercase tracking-widest mb-1.5 flex items-center gap-1">
+                      <Fuel className="w-3 h-3" /> Custo Operacional de Diesel (não incluso no frete)
+                    </p>
+                    <div className="flex justify-between text-xs text-amber-800">
+                      <span>{fmtNumber(result.dieselLiters, 1)} l × R$ {fmtNumber(Number(form.dieselPricePerLiter), 2)}/l</span>
+                      <span className="font-display font-bold">{fmtCurrency(result.dieselCost)}</span>
+                    </div>
+                    <p className="text-[10px] text-amber-600 mt-1">Já embutido no CCD da tabela ANTT — use como controle interno.</p>
+                  </div>
+                )}
               </div>
 
               {/* Carga e Veículo */}
