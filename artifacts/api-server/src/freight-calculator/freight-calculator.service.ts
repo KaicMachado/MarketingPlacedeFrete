@@ -1,5 +1,5 @@
 import { Injectable, Inject, BadRequestException } from '@nestjs/common';
-import { getAnttMinimum2026, BASE_COST_PER_KM, VEHICLE_CAPACITY_TONS, ICMS_RATES, getAnttTableSummary } from './antt-table.js';
+import { getAnttMinimum2026, BASE_COST_PER_KM, VEHICLE_CAPACITY_TONS, ICMS_RATES, ICMS_INTERNAL_RATES, getIcmsRateForRoute, getAnttTableSummary } from './antt-table.js';
 import { db } from '@workspace/db';
 import { freightCalculationsTable } from '@workspace/db';
 import { eq, desc } from 'drizzle-orm';
@@ -8,6 +8,8 @@ import { randomUUID } from 'crypto';
 export interface FreightCalculatorInput {
   origin: string;
   destination: string;
+  originUF?: string;    // UF de origem (ex: "SP") — usado para alíquota ICMS correta
+  destUF?: string;      // UF de destino (ex: "MG") — usado para alíquota ICMS correta
   distanceKm: number;
   cargoType: string;
   weightKg: number;
@@ -60,7 +62,9 @@ export interface FreightCalculatorResult {
   adminFee: number;
   totalAdditional: number;
   // Impostos
-  icmsValue: number;
+  icmsBase: number;        // Base de cálculo do ICMS "por dentro" (LC 87/1996, Art. 13 §1º I)
+  icmsRate: number;        // Alíquota efetiva aplicada
+  icmsValue: number;       // Valor do ICMS = icmsBase × alíquota
   issValue: number;
   pisCofinsValue: number;
   totalTaxes: number;
@@ -194,21 +198,57 @@ export class FreightCalculatorService {
     const totalAdditional = tollValue + calcInsurance + calcGris + calcAdValorem + adminFee;
     const subtotalBeforeTaxes = baseForAdditionals + totalAdditional;
 
-    // ── ICMS ──────────────────────────────────────────────────────
-    // Derivar estado destino para ICMS
-    const destUF = input.destination?.slice(-2).toUpperCase() ?? 'SP';
-    const icmsRate = applyIcms ? (input.icmsPercent ?? ICMS_RATES[destUF] ?? 12) : 0;
-    // ICMS sobre frete: calc = base / (1 - aliq) - base
-    const icmsValue = applyIcms
-      ? subtotalBeforeTaxes / (1 - icmsRate / 100) - subtotalBeforeTaxes
+    // ── ICMS "por dentro" ─────────────────────────────────────────
+    // Fundamento: LC 87/1996 (Lei Kandir), Art. 13, §1º, inciso I:
+    // "Integra a base de cálculo do imposto o montante do próprio imposto."
+    //
+    // Base de cálculo (LC 87/1996 Art. 13, §1º + RICMS/SP Art. 37):
+    //   Inclui: frete + pedágio + seguro + GRIS + ad valorem + encargos debitados ao tomador
+    //
+    // Fórmula "por dentro":
+    //   BC  = Frete_Líq / (1 - alíq)          ← base de cálculo (inclusive do ICMS)
+    //   ICMS = BC × alíq                        ← o que vai para o estado
+    //   Frete ao cliente = BC  (já contém ICMS)
+    //
+    // Alíquota interestadual (Res. Senado nº 22/1989):
+    //   7%  — Sul/Sudeste → Norte/Nordeste/Centro-Oeste
+    //   12% — demais operações interestaduais
+    //   Interna — mesmo estado (usa tabela de alíquotas internas por UF)
+    const oUF = (input.originUF ?? '').toUpperCase();
+    const dUF = (input.destUF ?? '').toUpperCase();
+    const icmsRate = applyIcms
+      ? (input.icmsPercent != null
+          ? input.icmsPercent
+          : oUF && dUF
+            ? getIcmsRateForRoute(oUF, dUF)
+            : ICMS_RATES[dUF] ?? 12)
       : 0;
 
+    // BC = subtotalLíq / (1 − alíq)   →   ICMS = BC × alíq   →   Frete bruto = BC
+    const icmsBase  = applyIcms && icmsRate > 0
+      ? subtotalBeforeTaxes / (1 - icmsRate / 100)
+      : subtotalBeforeTaxes;
+    const icmsValue = applyIcms && icmsRate > 0
+      ? icmsBase * (icmsRate / 100)
+      : 0;
+
+    // ── ISS (apenas transporte municipal — LC 116/2003, item 16) ─
+    // Base: valor do serviço, sem ICMS (competência tributária exclusiva do município)
+    // Cálculo "por fora" (prática padrão) sobre o subtotal pré-ICMS
     const issValue = applyIss ? subtotalBeforeTaxes * (issPercent / 100) : 0;
+
+    // ── PIS/COFINS ────────────────────────────────────────────────
+    // Regime cumulativo (Lucro Presumido): PIS 0,65% + COFINS 3,00% = 3,65%
+    // Regime não-cumulativo (Lucro Real): PIS 1,65% + COFINS 7,60% = 9,25%
+    // Base: receita bruta de prestação de serviços (subtotal pré-ICMS, por simplificação)
     const pisCofinsValue = applyPisCofins ? subtotalBeforeTaxes * (pisCofinsPercent / 100) : 0;
+
     const totalTaxes = icmsValue + issValue + pisCofinsValue;
 
+    // totalGross = icmsBase + ISS + PIS/COFINS
+    // Como icmsBase = subtotalBeforeTaxes + icmsValue, o totalGross abaixo está correto:
     const totalGross = subtotalBeforeTaxes + totalTaxes;
-    const totalNet = totalGross - totalTaxes;
+    const totalNet   = totalGross - totalTaxes; // = subtotalBeforeTaxes (o que o transportador fica)
 
     // ── Capacidade e aproveitamento ───────────────────────────────
     const capacityTons = VEHICLE_CAPACITY_TONS[vehicleType] ?? 14;
@@ -230,6 +270,8 @@ export class FreightCalculatorService {
       adValoremValue: Math.round(calcAdValorem * 100) / 100,
       adminFee,
       totalAdditional: Math.round(totalAdditional * 100) / 100,
+      icmsBase: Math.round(icmsBase * 100) / 100,
+      icmsRate,
       icmsValue: Math.round(icmsValue * 100) / 100,
       issValue: Math.round(issValue * 100) / 100,
       pisCofinsValue: Math.round(pisCofinsValue * 100) / 100,

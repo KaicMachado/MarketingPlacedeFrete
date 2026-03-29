@@ -182,7 +182,11 @@ interface CalcResult {
   recommendedModel: { name: string; description: string; baseValue: number; isBelowAntt: boolean };
   tollValue: number; insuranceValue: number; grisValue: number; adValoremValue: number;
   adminFee: number; totalAdditional: number;
-  icmsValue: number; issValue: number; pisCofinsValue: number; totalTaxes: number;
+  // ICMS — fórmula "por dentro" (LC 87/1996, Art. 13, §1º, I)
+  icmsBase: number;   // Base de cálculo = frete líq / (1 - alíq)
+  icmsRate: number;   // Alíquota efetiva usada
+  icmsValue: number;  // = icmsBase × alíq
+  issValue: number; pisCofinsValue: number; totalTaxes: number;
   subtotalBeforeTaxes: number; totalGross: number; totalNet: number;
   cubedWeightKg: number; effectiveWeightKg: number;
   vehicleCapacityTons: number; loadFactor: number;
@@ -476,6 +480,8 @@ export default function CalculadoraFrete() {
         body: JSON.stringify({
           origin: form.originLabel || "Origem",
           destination: form.destinationLabel || "Destino",
+          originUF: originGeo?.uf ?? undefined,
+          destUF: destGeo?.uf ?? undefined,
           distanceKm: Number(form.distanceKm),
           cargoType: form.cargoType,
           weightKg: Number(form.weightKg),
@@ -756,21 +762,53 @@ export default function CalculadoraFrete() {
                   TABELA GERAL ICMS
                   <ChevronRight className="w-3.5 h-3.5 ml-auto group-hover:translate-x-0.5 transition" />
                 </button>
-                <div className="flex items-center justify-between">
-                  <Toggle checked={form.applyIss} onChange={setBool("applyIss")} label="ISS (Prestação de Serviço)" />
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between">
+                    <Toggle checked={form.applyIss} onChange={setBool("applyIss")} label="ISS (Transporte Municipal)" />
+                    {form.applyIss && (
+                      <div className="flex items-center gap-2">
+                        <Input type="number" placeholder="2.5" step="0.1" value={form.issPercent} onChange={set("issPercent")} className="w-20 text-center h-8 text-xs" />
+                        <span className="text-xs text-muted-foreground font-bold">%</span>
+                      </div>
+                    )}
+                  </div>
                   {form.applyIss && (
-                    <div className="flex items-center gap-2">
-                      <Input type="number" placeholder="2.5" step="0.1" value={form.issPercent} onChange={set("issPercent")} className="w-20 text-center h-8 text-xs" />
-                      <span className="text-xs text-muted-foreground font-bold">%</span>
-                    </div>
+                    <p className="text-[10px] text-amber-600 flex items-center gap-1 pl-1">
+                      <Info className="w-3 h-3 shrink-0" />
+                      ISS incide <strong>apenas</strong> em transporte dentro do mesmo município (LC 116/2003, item 16). Fretes interestaduais/intermunicipais pagam ICMS.
+                    </p>
                   )}
                 </div>
-                <div className="flex items-center justify-between">
-                  <Toggle checked={form.applyPisCofins} onChange={setBool("applyPisCofins")} label="PIS/COFINS" />
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <Toggle checked={form.applyPisCofins} onChange={setBool("applyPisCofins")} label="PIS/COFINS" />
+                    {form.applyPisCofins && (
+                      <div className="flex items-center gap-2">
+                        <Input type="number" placeholder="3.65" step="0.01" value={form.pisCofinsPercent} onChange={set("pisCofinsPercent")} className="w-20 text-center h-8 text-xs" />
+                        <span className="text-xs text-muted-foreground font-bold">%</span>
+                      </div>
+                    )}
+                  </div>
                   {form.applyPisCofins && (
-                    <div className="flex items-center gap-2">
-                      <Input type="number" placeholder="3.65" step="0.1" value={form.pisCofinsPercent} onChange={set("pisCofinsPercent")} className="w-20 text-center h-8 text-xs" />
-                      <span className="text-xs text-muted-foreground font-bold">%</span>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setForm(p => ({ ...p, pisCofinsPercent: "3.65" }))}
+                        className={cn("flex-1 text-[10px] font-bold py-1.5 rounded-lg border transition",
+                          form.pisCofinsPercent === "3.65"
+                            ? "bg-blue-600 text-white border-blue-600"
+                            : "bg-muted text-muted-foreground border-border hover:bg-muted/60")}>
+                        3,65% Lucro Presumido<br/><span className="font-normal opacity-70">PIS 0,65 + COFINS 3,00</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setForm(p => ({ ...p, pisCofinsPercent: "9.25" }))}
+                        className={cn("flex-1 text-[10px] font-bold py-1.5 rounded-lg border transition",
+                          form.pisCofinsPercent === "9.25"
+                            ? "bg-blue-600 text-white border-blue-600"
+                            : "bg-muted text-muted-foreground border-border hover:bg-muted/60")}>
+                        9,25% Lucro Real<br/><span className="font-normal opacity-70">PIS 1,65 + COFINS 7,60</span>
+                      </button>
                     </div>
                   )}
                 </div>
@@ -1308,10 +1346,34 @@ export default function CalculadoraFrete() {
                   {result.grisValue > 0 && <Row label="GRIS" value={result.grisValue} />}
                   {result.adValoremValue > 0 && <Row label="Ad Valorem" value={result.adValoremValue} />}
                   {result.adminFee > 0 && <Row label="Taxa Administrativa" value={result.adminFee} />}
-                  {result.totalAdditional > 0 && <Row label="Subtotal (Base + Custos)" value={result.subtotalBeforeTaxes} bold />}
-                  {result.icmsValue > 0 && <Row label={`ICMS (${form.icmsPercent}%)`} value={result.icmsValue} highlight="text-red-600" />}
-                  {result.issValue > 0 && <Row label={`ISS (${form.issPercent}%)`} value={result.issValue} highlight="text-red-600" />}
-                  {result.pisCofinsValue > 0 && <Row label={`PIS/COFINS (${form.pisCofinsPercent}%)`} value={result.pisCofinsValue} highlight="text-red-600" />}
+                  {result.totalAdditional > 0 && <Row label="Subtotal (Frete Líquido + Custos)" value={result.subtotalBeforeTaxes} bold />}
+                  {result.icmsValue > 0 && (
+                    <>
+                      <div className="px-4 py-1.5 bg-red-50/60">
+                        <div className="flex items-center justify-between">
+                          <span className="text-muted-foreground flex items-center gap-1">
+                            Base de Cálculo ICMS
+                            <span className="text-[9px] font-bold bg-red-100 text-red-700 px-1.5 py-0.5 rounded-md ml-1">POR DENTRO</span>
+                          </span>
+                          <span className="font-medium tabular-nums">{fmtCurrency(result.icmsBase)}</span>
+                        </div>
+                        <p className="text-[9px] text-muted-foreground/70 mt-0.5">
+                          LC 87/1996 Art. 13 §1º I — BC = Frete Líq ÷ (1 − {result.icmsRate}%)
+                        </p>
+                      </div>
+                      <Row label={`ICMS ${result.icmsRate}% (= BC × alíq)`} value={result.icmsValue} highlight="text-red-600" />
+                    </>
+                  )}
+                  {result.issValue > 0 && (
+                    <Row label={`ISS ${form.issPercent}% (transp. municipal)`} value={result.issValue} highlight="text-red-600" />
+                  )}
+                  {result.pisCofinsValue > 0 && (
+                    <Row
+                      label={`PIS/COFINS ${form.pisCofinsPercent}% (${Number(form.pisCofinsPercent) === 3.65 ? 'cumulativo' : Number(form.pisCofinsPercent) === 9.25 ? 'não-cumulativo' : 'customizado'})`}
+                      value={result.pisCofinsValue}
+                      highlight="text-red-600"
+                    />
+                  )}
                   <Row label="Total Bruto" value={result.totalGross} bold big />
                   <Row label={`Preço Sugerido (+${result.profitMarginPercent}%)`} value={result.suggestedPrice} bold big highlight="text-primary" />
                 </div>

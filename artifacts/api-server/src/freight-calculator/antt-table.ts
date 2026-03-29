@@ -179,12 +179,68 @@ export const VEHICLE_CAPACITY_TONS: Record<string, number> = {
 };
 
 /**
- * Valor do ICMS por estado (% incidente sobre o frete)
+ * Alíquotas internas de ICMS por estado — vigência 2025
+ * Aplicável em operações INTRAESTADUAL (intermunicipal dentro do mesmo estado)
+ * Fonte: legislações estaduais vigentes + SEFAZ de cada estado
+ */
+export const ICMS_INTERNAL_RATES: Record<string, number> = {
+  AC: 20,   // ↑ LC 481/2024 (abr/2025)
+  AL: 19,
+  AM: 20,
+  AP: 18,
+  BA: 19,
+  CE: 20,
+  DF: 20,
+  ES: 17,
+  GO: 19,   // Lei 22.460/2023
+  MA: 23,   // ↑ Lei 12.426/2024 (fev/2025)
+  MG: 18,
+  MS: 17,
+  MT: 17,
+  PA: 19,
+  PB: 20,
+  PE: 20.5, // Inclui adicional FECOEP
+  PI: 22.5, // ↑ Lei 8.558/2024 (abr/2025)
+  PR: 19.5, // Inclui adicional FECOEP
+  RJ: 20,   // Inclui FECP (2%)
+  RN: 20,   // ↑ Lei 11.999/2024 (mar/2025)
+  RO: 19.5,
+  RR: 20,
+  RS: 17.5,
+  SC: 17,
+  SE: 19,
+  SP: 18,
+  TO: 20,   // Lei 4.141/2023
+};
+
+/** Estados do Sul e Sudeste (aplicam 7% nas saídas para N/NE/CO) */
+const SOUTH_SOUTHEAST_UFS = new Set(['SP','RJ','MG','ES','PR','SC','RS']);
+
+/**
+ * Calcula a alíquota de ICMS interestadual sobre frete rodoviário.
+ * Regra: Resolução do Senado Federal nº 22/1989
+ *   - 7%:  origem em Sul/Sudeste → destino em Norte/Nordeste/Centro-Oeste
+ *   - 12%: demais operações interestaduais
+ *   - Interna: quando origem == destino (usa alíquota interna do estado)
+ */
+export function getIcmsRateForRoute(originUF: string, destUF: string): number {
+  if (!originUF || !destUF) return 12;
+  const orig = originUF.toUpperCase();
+  const dest = destUF.toUpperCase();
+  if (orig === dest) return ICMS_INTERNAL_RATES[orig] ?? 18;
+  if (SOUTH_SOUTHEAST_UFS.has(orig) && !SOUTH_SOUTHEAST_UFS.has(dest)) return 7;
+  return 12;
+}
+
+/**
+ * @deprecated Use getIcmsRateForRoute(originUF, destUF) para alíquotas corretas.
+ * Mantido para compatibilidade de fallback com inputs sem UF explícita.
  */
 export const ICMS_RATES: Record<string, number> = {
-  AC:7, AL:12, AM:12, AP:12, BA:12, CE:12, DF:12, ES:12,
-  GO:12, MA:12, MG:12, MS:12, MT:12, PA:12, PB:12, PE:12,
-  PI:12, PR:12, RJ:12, RN:12, RO:12, RS:12, SC:12, SE:12, SP:12, TO:12,
+  AC:20, AL:19, AM:20, AP:18, BA:19, CE:20, DF:20, ES:17,
+  GO:19, MA:23, MG:18, MS:17, MT:17, PA:19, PB:20, PE:20,
+  PI:22, PR:19, RJ:20, RN:20, RO:19, RR:20, RS:17, SC:17,
+  SE:19, SP:18, TO:20,
 };
 
 /**
