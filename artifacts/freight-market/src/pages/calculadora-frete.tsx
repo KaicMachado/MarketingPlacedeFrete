@@ -10,7 +10,8 @@ import {
   AlertTriangle, CheckCircle2, TrendingUp, ChevronDown, ChevronUp,
   Loader2, RefreshCcw, Info, BarChart3, BadgeCheck, Receipt, FileText,
   Route, Building2, Car, Clock, AlertCircle, Shield, Fuel, Scale,
-  MapPin, ArrowRight, ArrowLeftRight, Database, Wifi, WifiOff, ChevronRight, ExternalLink,
+  MapPin, ArrowRight, ArrowLeftRight, Plus, Trash2,
+  Database, Wifi, WifiOff, ChevronRight, ExternalLink,
 } from "lucide-react";
 
 const CityAutocomplete = lazy(() => import("@/components/city-autocomplete"));
@@ -168,6 +169,38 @@ const DEFAULT_FORM = {
   tollValue: "",
 };
 
+// ─── Multi-stop types ────────────────────────────────────────────────────────
+interface ExtraStop {
+  id: string;
+  label: string;
+  geo: GeoPoint | null;
+}
+
+interface LegResult {
+  fromLabel: string;
+  toLabel: string;
+  distanceKm: number;
+  tollValue: number;
+  durationMin: number;
+}
+
+const STOP_COLORS = ["#3b82f6", "#10b981", "#f59e0b", "#8b5cf6", "#ef4444", "#06b6d4"];
+const STOP_LETTERS = "ABCDEFG";
+
+function LegInfoBar({ leg }: { leg: LegResult }) {
+  return (
+    <div className="flex items-center gap-2 px-3 py-1.5 bg-muted/40 rounded-xl border border-border/50 text-xs text-muted-foreground my-1 mx-2">
+      <ArrowRight className="w-3 h-3 shrink-0 text-primary" />
+      <span className="font-bold text-primary">{fmtNumber(leg.distanceKm, 0)} km</span>
+      <span className="text-border">·</span>
+      <Clock className="w-3 h-3 shrink-0" />
+      <span>{Math.floor(leg.durationMin / 60)}h{String(Math.round(leg.durationMin % 60)).padStart(2, "0")}min</span>
+      <span className="text-border">·</span>
+      <span className="font-semibold text-amber-600">≈ {fmtCurrency(leg.tollValue)}</span>
+    </div>
+  );
+}
+
 // ─── Component ───────────────────────────────────────────────────────────────
 export default function CalculadoraFrete() {
   const [form, setForm] = useState(DEFAULT_FORM);
@@ -187,6 +220,10 @@ export default function CalculadoraFrete() {
   const [roundTrip, setRoundTrip] = useState(false);
   const [baseDistanceKm, setBaseDistanceKm] = useState("");
   const [baseTollValue, setBaseTollValue] = useState("");
+
+  // Multi-stop
+  const [extraStops, setExtraStops] = useState<ExtraStop[]>([]);
+  const [legResults, setLegResults] = useState<LegResult[]>([]);
 
   const set = (k: string) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
     setForm(p => ({ ...p, [k]: e.target.value }));
@@ -220,54 +257,110 @@ export default function CalculadoraFrete() {
     }));
   }, [roundTrip, baseDistanceKm, baseTollValue]);
 
+  const resetRouteState = () => {
+    setRoutes([]); setRouteError(null); setSelectedRoute(0);
+    setBaseDistanceKm(""); setBaseTollValue(""); setLegResults([]);
+  };
+
   const handleOriginSelect = useCallback((city: CityResult) => {
     setOriginGeo({ lat: parseFloat(city.lat), lng: parseFloat(city.lon), label: city.label, uf: city.uf });
     setForm(p => ({ ...p, originLabel: city.label }));
-    setRoutes([]); setRouteError(null); setSelectedRoute(0);
-    setBaseDistanceKm(""); setBaseTollValue("");
+    resetRouteState();
   }, []);
 
   const handleDestSelect = useCallback((city: CityResult) => {
     setDestGeo({ lat: parseFloat(city.lat), lng: parseFloat(city.lon), label: city.label, uf: city.uf });
     setForm(p => ({ ...p, destinationLabel: city.label }));
-    setRoutes([]); setRouteError(null); setSelectedRoute(0);
-    setBaseDistanceKm(""); setBaseTollValue("");
+    resetRouteState();
   }, []);
+
+  const addStop = useCallback(() => {
+    setExtraStops(s => [...s, { id: crypto.randomUUID(), label: "", geo: null }]);
+    resetRouteState();
+  }, []);
+
+  const removeStop = useCallback((id: string) => {
+    setExtraStops(s => s.filter(x => x.id !== id));
+    resetRouteState();
+  }, []);
+
+  const updateStopGeo = useCallback((id: string, city: CityResult) => {
+    setExtraStops(s => s.map(x => x.id === id
+      ? { ...x, label: city.label, geo: { lat: parseFloat(city.lat), lng: parseFloat(city.lon), label: city.label, uf: city.uf } }
+      : x));
+    resetRouteState();
+  }, []);
+
+  const clearStopGeo = useCallback((id: string) => {
+    setExtraStops(s => s.map(x => x.id === id ? { ...x, label: "", geo: null } : x));
+    resetRouteState();
+  }, []);
+
+  const isMultiStop = extraStops.length > 0;
 
   const fetchRoutes = useCallback(async () => {
     if (!originGeo || !destGeo) { setRouteError("Selecione origem e destino"); return; }
-    setLoadingRoute(true); setRouteError(null); setRoutes([]); setRealTolls({});
+    const unfilledIdx = extraStops.findIndex(s => !s.geo);
+    if (unfilledIdx >= 0) {
+      setRouteError(`Preencha o ponto ${STOP_LETTERS[2 + unfilledIdx]} ou remova-o antes de calcular`);
+      return;
+    }
+    setLoadingRoute(true); setRouteError(null); setRoutes([]); setRealTolls({}); setLegResults([]);
+
     try {
-      const rs = await fetchOSRMRoutes(originGeo, destGeo, form.vehicleType, effectiveAxles);
-      setRoutes(rs); setSelectedRoute(0);
-      const primary = rs[0];
-      if (primary) {
-        // Armazena valores base (1x) — o useEffect aplica o multiplicador de ida/volta
-        setBaseDistanceKm(String(Math.round(primary.distanceKm)));
-        setBaseTollValue(String(primary.tolls.totalValue.toFixed(2)));
-        // Busca pedágios reais via Overpass em background para cada rota
-        setLoadingTolls(true);
-        Promise.all(rs.map((r, idx) =>
-          fetchRealTolls(r.geometry, form.vehicleType, effectiveAxles)
-            .then(toll => ({ idx, toll }))
-            .catch(() => null)
-        )).then(results => {
-          const map: Record<number, RealTollEstimate> = {};
-          for (const res of results) {
-            if (res) {
-              map[res.idx] = res.toll;
-              // Atualiza pedágio base da rota principal — useEffect aplica multiplicador
-              if (res.idx === 0) {
-                setBaseTollValue(String(res.toll.totalValue.toFixed(2)));
+      const allPoints = [originGeo, destGeo, ...extraStops.map(s => s.geo!)];
+
+      if (allPoints.length === 2) {
+        // Rota simples — alternativas + Overpass
+        const rs = await fetchOSRMRoutes(allPoints[0], allPoints[1], form.vehicleType, effectiveAxles);
+        setRoutes(rs); setSelectedRoute(0);
+        const primary = rs[0];
+        if (primary) {
+          setBaseDistanceKm(String(Math.round(primary.distanceKm)));
+          setBaseTollValue(String(primary.tolls.totalValue.toFixed(2)));
+          setLoadingTolls(true);
+          Promise.all(rs.map((r, idx) =>
+            fetchRealTolls(r.geometry, form.vehicleType, effectiveAxles)
+              .then(toll => ({ idx, toll }))
+              .catch(() => null)
+          )).then(results => {
+            const map: Record<number, RealTollEstimate> = {};
+            for (const res of results) {
+              if (res) {
+                map[res.idx] = res.toll;
+                if (res.idx === 0) setBaseTollValue(String(res.toll.totalValue.toFixed(2)));
               }
             }
+            setRealTolls(map);
+          }).finally(() => setLoadingTolls(false));
+        }
+      } else {
+        // Multi-stop — calcular trecho a trecho
+        let totalKm = 0;
+        let totalToll = 0;
+        const legs: LegResult[] = [];
+        for (let i = 0; i < allPoints.length - 1; i++) {
+          const rs = await fetchOSRMRoutes(allPoints[i], allPoints[i + 1], form.vehicleType, effectiveAxles);
+          const p = rs[0];
+          if (p) {
+            totalKm += p.distanceKm;
+            totalToll += p.tolls.totalValue;
+            legs.push({
+              fromLabel: allPoints[i].label,
+              toLabel: allPoints[i + 1].label,
+              distanceKm: p.distanceKm,
+              tollValue: p.tolls.totalValue,
+              durationMin: p.durationMin,
+            });
           }
-          setRealTolls(map);
-        }).finally(() => setLoadingTolls(false));
+        }
+        setLegResults(legs);
+        setBaseDistanceKm(String(Math.round(totalKm)));
+        setBaseTollValue(String(totalToll.toFixed(2)));
       }
     } catch (e: any) { setRouteError(e.message ?? "Erro ao calcular rota"); }
     finally { setLoadingRoute(false); }
-  }, [originGeo, destGeo, form.vehicleType, effectiveAxles]);
+  }, [originGeo, destGeo, extraStops, form.vehicleType, effectiveAxles]);
 
   const handleSelectRoute = useCallback((idx: number) => {
     setSelectedRoute(idx);
@@ -613,9 +706,12 @@ export default function CalculadoraFrete() {
           {/* ══ 8. ROTEIRIZAÇÃO ══ */}
           <Section num={8} title="Origem, Destino e Rota" icon={Navigation}
             accent="bg-primary"
-            badge={activeRoute ? (
+            badge={(activeRoute || baseDistanceKm) ? (
               <span className="ml-2 text-[10px] font-bold text-primary bg-primary/10 px-2 py-0.5 rounded-full">
-                {Math.round(activeRoute.distanceKm)} km
+                {activeRoute
+                  ? `${Math.round(activeRoute.distanceKm)} km`
+                  : `${Number(baseDistanceKm).toLocaleString("pt-BR")} km`}
+                {isMultiStop && legResults.length > 0 && ` (${legResults.length} trechos)`}
               </span>
             ) : undefined}>
             <div className="space-y-4 mt-2">
@@ -669,22 +765,85 @@ export default function CalculadoraFrete() {
                 </div>
               )}
 
-              {/* Cities */}
-              <div className="grid grid-cols-1 gap-3">
-                <CityAutocomplete label="Cidade de Origem *" placeholder="Ex: São Paulo, SP"
-                  value={form.originLabel} onSelect={handleOriginSelect}
-                  onClear={() => { setOriginGeo(null); setForm(p => ({ ...p, originLabel: "" })); setRoutes([]); setBaseDistanceKm(""); setBaseTollValue(""); }} />
-                <div className="flex items-center gap-2">
-                  <div className="flex-1 h-px bg-border" />
-                  {roundTrip
-                    ? <ArrowLeftRight className="w-4 h-4 text-amber-500" />
-                    : <ArrowRight className="w-4 h-4 text-muted-foreground/40" />}
-                  <div className="flex-1 h-px bg-border" />
+              {/* ── Timeline de pontos ─────────────────────────── */}
+              <div className="flex flex-col">
+
+                {/* A — Origem */}
+                <div className="flex items-start gap-3">
+                  <div className="flex flex-col items-center">
+                    <div className="w-7 h-7 rounded-full flex items-center justify-center text-white text-xs font-bold shrink-0 mt-6 shadow"
+                      style={{ background: STOP_COLORS[0] }}>A</div>
+                    <div className="w-0.5 flex-1 bg-border mt-1 min-h-[8px]" />
+                  </div>
+                  <div className="flex-1 pb-1">
+                    <CityAutocomplete label="Cidade de Origem *" placeholder="Ex: São Paulo, SP"
+                      value={form.originLabel} onSelect={handleOriginSelect}
+                      onClear={() => { setOriginGeo(null); setForm(p => ({ ...p, originLabel: "" })); resetRouteState(); }} />
+                  </div>
                 </div>
-                <CityAutocomplete label="Cidade de Destino *" placeholder="Ex: Curitiba, PR"
-                  value={form.destinationLabel} onSelect={handleDestSelect}
-                  onClear={() => { setDestGeo(null); setForm(p => ({ ...p, destinationLabel: "" })); setRoutes([]); setBaseDistanceKm(""); setBaseTollValue(""); }} />
+
+                {/* Leg A→B */}
+                {legResults[0] && <LegInfoBar leg={legResults[0]} />}
+
+                {/* B — Destino principal */}
+                <div className="flex items-start gap-3">
+                  <div className="flex flex-col items-center">
+                    <div className="w-7 h-7 rounded-full flex items-center justify-center text-white text-xs font-bold shrink-0 mt-6 shadow"
+                      style={{ background: STOP_COLORS[1] }}>B</div>
+                    {extraStops.length > 0 && <div className="w-0.5 flex-1 bg-border mt-1 min-h-[8px]" />}
+                  </div>
+                  <div className="flex-1 pb-1">
+                    <CityAutocomplete
+                      label={isMultiStop ? "Destino 1 (Ponto B) *" : "Cidade de Destino *"}
+                      placeholder="Ex: Curitiba, PR"
+                      value={form.destinationLabel} onSelect={handleDestSelect}
+                      onClear={() => { setDestGeo(null); setForm(p => ({ ...p, destinationLabel: "" })); resetRouteState(); }} />
+                  </div>
+                </div>
+
+                {/* Paradas extras C, D, E… */}
+                {extraStops.map((stop, idx) => {
+                  const letter = STOP_LETTERS[2 + idx];
+                  const color = STOP_COLORS[Math.min(2 + idx, STOP_COLORS.length - 1)];
+                  const isLast = idx === extraStops.length - 1;
+                  return (
+                    <div key={stop.id}>
+                      {legResults[idx + 1] && <LegInfoBar leg={legResults[idx + 1]} />}
+                      <div className="flex items-start gap-3">
+                        <div className="flex flex-col items-center">
+                          <div className="w-7 h-7 rounded-full flex items-center justify-center text-white text-xs font-bold shrink-0 mt-6 shadow"
+                            style={{ background: color }}>{letter}</div>
+                          {!isLast && <div className="w-0.5 flex-1 bg-border mt-1 min-h-[8px]" />}
+                        </div>
+                        <div className="flex-1 pb-1 flex gap-2 items-end">
+                          <div className="flex-1">
+                            <CityAutocomplete
+                              label={`Ponto ${letter} *`}
+                              placeholder="Ex: Florianópolis, SC"
+                              value={stop.label}
+                              onSelect={(city) => updateStopGeo(stop.id, city)}
+                              onClear={() => clearStopGeo(stop.id)} />
+                          </div>
+                          <button type="button" onClick={() => removeStop(stop.id)}
+                            title={`Remover ponto ${letter}`}
+                            className="mb-0.5 w-9 h-10 flex items-center justify-center rounded-xl border border-red-200 text-red-400 hover:bg-red-50 hover:text-red-600 hover:border-red-300 transition shrink-0">
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
+
+              {/* Botão adicionar parada */}
+              {extraStops.length < 5 && (
+                <button type="button" onClick={addStop}
+                  className="w-full h-9 flex items-center justify-center gap-2 border-2 border-dashed border-border text-muted-foreground rounded-2xl text-sm font-semibold hover:border-primary/40 hover:text-primary transition">
+                  <Plus className="w-4 h-4" />
+                  Adicionar Ponto de Parada
+                </button>
+              )}
 
               {/* Manual distance (fallback) */}
               <div className="grid grid-cols-2 gap-3">
@@ -702,8 +861,8 @@ export default function CalculadoraFrete() {
               <button onClick={fetchRoutes} disabled={loadingRoute}
                 className="w-full h-11 flex items-center justify-center gap-2 border-2 border-primary text-primary rounded-2xl font-bold text-sm hover:bg-primary hover:text-white transition disabled:opacity-50">
                 {loadingRoute
-                  ? <><Loader2 className="w-4 h-4 animate-spin" /> Calculando rotas...</>
-                  : <><Route className="w-4 h-4" /> Buscar Rotas, Km e Pedágios ({effectiveAxles} eixos)</>}
+                  ? <><Loader2 className="w-4 h-4 animate-spin" /> {isMultiStop ? `Calculando ${extraStops.length + 1} trechos...` : "Calculando rotas..."}</>
+                  : <><Route className="w-4 h-4" /> {isMultiStop ? `Calcular ${extraStops.length + 1} Trechos` : "Buscar Rotas, Km e Pedágios"} ({effectiveAxles} eixos)</>}
               </button>
 
               {routeError && (
@@ -712,8 +871,63 @@ export default function CalculadoraFrete() {
                 </div>
               )}
 
-              {/* Route options — max 2 */}
-              {routes.length > 0 && (
+              {/* Multi-stop leg summary */}
+              {legResults.length > 0 && (
+                <div className="rounded-2xl border border-border overflow-hidden">
+                  <div className="px-3 py-2 bg-muted/40 border-b border-border flex items-center gap-2">
+                    <Route className="w-3.5 h-3.5 text-primary" />
+                    <span className="text-xs font-bold text-foreground uppercase tracking-wide">
+                      Resumo por Trecho — {legResults.length} trecho{legResults.length > 1 ? "s" : ""}
+                    </span>
+                  </div>
+                  {legResults.map((leg, i) => {
+                    const fromLetter = STOP_LETTERS[i];
+                    const toLetter = STOP_LETTERS[i + 1];
+                    const fromColor = STOP_COLORS[Math.min(i, STOP_COLORS.length - 1)];
+                    const toColor = STOP_COLORS[Math.min(i + 1, STOP_COLORS.length - 1)];
+                    return (
+                      <div key={i} className={cn("flex items-center gap-3 px-3 py-2.5 text-sm", i > 0 && "border-t border-border/60")}>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <span className="w-5 h-5 rounded-full text-white text-[10px] font-bold flex items-center justify-center shadow-sm" style={{ background: fromColor }}>{fromLetter}</span>
+                          <ArrowRight className="w-3 h-3 text-muted-foreground/50" />
+                          <span className="w-5 h-5 rounded-full text-white text-[10px] font-bold flex items-center justify-center shadow-sm" style={{ background: toColor }}>{toLetter}</span>
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <p className="text-xs text-muted-foreground truncate">{leg.fromLabel.split(",")[0]} → {leg.toLabel.split(",")[0]}</p>
+                        </div>
+                        <div className="flex items-center gap-3 shrink-0 text-xs">
+                          <span className="font-bold text-primary">{fmtNumber(leg.distanceKm, 0)} km</span>
+                          <span className="text-muted-foreground">{Math.floor(leg.durationMin / 60)}h{String(Math.round(leg.durationMin % 60)).padStart(2, "0")}</span>
+                          <span className="font-semibold text-amber-600">{fmtCurrency(leg.tollValue)}</span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                  {/* Linha de total */}
+                  <div className="flex items-center gap-3 px-3 py-2 bg-primary/5 border-t border-primary/20 text-xs font-bold">
+                    <div className="flex-1 text-foreground">Total ({legResults.length} trechos{roundTrip ? " × 2" : ""})</div>
+                    <span className="text-primary">
+                      {roundTrip
+                        ? `${fmtNumber(Number(baseDistanceKm) * 2, 0)} km`
+                        : `${fmtNumber(Number(baseDistanceKm), 0)} km`}
+                    </span>
+                    <span className="text-muted-foreground">
+                      {(() => {
+                        const totalMin = legResults.reduce((s, l) => s + l.durationMin, 0) * (roundTrip ? 2 : 1);
+                        return `${Math.floor(totalMin / 60)}h${String(Math.round(totalMin % 60)).padStart(2, "0")}`;
+                      })()}
+                    </span>
+                    <span className="text-amber-600">
+                      {roundTrip
+                        ? fmtCurrency(Number(baseTollValue) * 2)
+                        : fmtCurrency(Number(baseTollValue))}
+                    </span>
+                  </div>
+                </div>
+              )}
+
+              {/* Route options — rota simples apenas */}
+              {!isMultiStop && routes.length > 0 && (
                 <div className="space-y-2">
                   <p className="text-xs font-bold text-muted-foreground uppercase tracking-wide">
                     {routes.length} opção{routes.length > 1 ? " de rota" : " de rota"} — selecione abaixo
@@ -747,8 +961,8 @@ export default function CalculadoraFrete() {
                 </div>
               )}
 
-              {/* Map */}
-              {routes.length > 0 && (
+              {/* Map — somente para rota simples */}
+              {!isMultiStop && routes.length > 0 && (
                 <div className="h-72 rounded-2xl overflow-hidden border border-border shadow-sm">
                   <ErrorBoundary fallback={
                     <div className="w-full h-full bg-amber-50 flex flex-col items-center justify-center gap-2 text-amber-700">
@@ -768,8 +982,8 @@ export default function CalculadoraFrete() {
                 </div>
               )}
 
-              {/* Toll summary com dados reais Overpass */}
-              {activeRoute && (
+              {/* Toll summary com dados reais Overpass — somente rota simples */}
+              {!isMultiStop && activeRoute && (
                 <TollSummaryCard
                   route={activeRoute}
                   realToll={realTolls[selectedRoute] ?? null}
