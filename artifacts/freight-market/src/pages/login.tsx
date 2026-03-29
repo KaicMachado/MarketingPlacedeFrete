@@ -3,7 +3,6 @@ import { Link, useLocation } from "wouter";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { motion } from "framer-motion";
 import { Truck, ArrowRight, Loader2 } from "lucide-react";
 import { useLogin } from "@workspace/api-client-react";
 import { useAuth } from "@/contexts/auth-context";
@@ -55,11 +54,7 @@ export default function Login() {
         <div className="absolute inset-0 bg-gradient-to-br from-sidebar via-sidebar to-primary/20" />
         
         <div className="relative z-10 w-full max-w-lg px-12 text-sidebar-foreground">
-          <motion.div 
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.7, ease: "easeOut" }}
-          >
+          <div className="animate-page-in">
             <div className="w-20 h-20 bg-primary/20 backdrop-blur-xl rounded-2xl flex items-center justify-center mb-10 shadow-2xl border border-primary/30">
               <Truck className="w-10 h-10 text-primary-foreground" />
             </div>
@@ -69,18 +64,13 @@ export default function Login() {
             <p className="text-xl text-sidebar-foreground/70 font-medium">
               Conectamos embarcadores, transportadoras e motoristas na plataforma mais eficiente do Brasil.
             </p>
-          </motion.div>
+          </div>
         </div>
       </div>
 
       {/* Right side - Form */}
       <div className="w-full lg:w-1/2 flex items-center justify-center p-8 bg-background">
-        <motion.div 
-          initial={{ opacity: 0, x: 20 }}
-          animate={{ opacity: 1, x: 0 }}
-          transition={{ duration: 0.5, delay: 0.1 }}
-          className="w-full max-w-md space-y-8"
-        >
+        <div className="w-full max-w-md space-y-8 animate-page-in">
           <div className="text-center lg:text-left">
             <div className="lg:hidden w-16 h-16 bg-primary rounded-2xl flex items-center justify-center mx-auto mb-8 shadow-xl shadow-primary/30">
               <Truck className="w-8 h-8 text-white" />
@@ -137,7 +127,7 @@ export default function Login() {
               <span className="font-semibold text-primary hover:text-primary/80 transition-colors cursor-pointer">Cadastre-se grátis</span>
             </Link>
           </p>
-        </motion.div>
+        </div>
       </div>
     </div>
   );

@@ -2,7 +2,6 @@ import { Link, useLocation } from "wouter";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { motion, AnimatePresence } from "framer-motion";
 import {
   Truck, Loader2, Package, MapPin, ArrowRight, ArrowLeft, Camera, Car,
   FileText, ShieldCheck, Upload, X, User, Building2, Eye, EyeOff, Check
@@ -444,7 +443,7 @@ export default function Register() {
       <div className="hidden lg:flex w-[300px] shrink-0 relative overflow-hidden bg-sidebar items-center justify-center flex-col">
         <div className="absolute inset-0 bg-gradient-to-br from-sidebar via-sidebar to-primary/20" />
         <div className="relative z-10 w-full px-10 text-sidebar-foreground">
-          <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7 }}>
+          <div className="animate-page-in">
             <Link href="/login">
               <div className="w-16 h-16 bg-primary/20 backdrop-blur-xl rounded-2xl flex items-center justify-center mb-8 shadow-2xl border border-primary/30 cursor-pointer hover:bg-primary/30 transition-colors">
                 <Truck className="w-8 h-8 text-primary-foreground" />
@@ -462,7 +461,7 @@ export default function Register() {
                 </div>
               ))}
             </div>
-          </motion.div>
+          </div>
         </div>
       </div>
 
@@ -501,11 +500,9 @@ export default function Register() {
                   </div>
                   {i < steps.length - 1 && (
                     <div className="flex-1 h-1 rounded-full bg-slate-100 overflow-hidden">
-                      <motion.div
+                      <div
                         className="h-full bg-primary rounded-full"
-                        initial={{ width: 0 }}
-                        animate={{ width: i < step ? "100%" : "0%" }}
-                        transition={{ duration: 0.4 }}
+                        style={{ width: i < step ? "100%" : "0%", transition: "width 0.4s ease" }}
                       />
                     </div>
                   )}
@@ -524,17 +521,9 @@ export default function Register() {
           {/* Step Content */}
           <form onSubmit={form.handleSubmit(onSubmit)}>
             <div className="bg-card rounded-3xl border border-border shadow-sm p-6 min-h-[320px]">
-              <AnimatePresence mode="wait">
-                <motion.div
-                  key={step}
-                  initial={{ opacity: 0, x: 20 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  exit={{ opacity: 0, x: -20 }}
-                  transition={{ duration: 0.25 }}
-                >
-                  {getStepContent()}
-                </motion.div>
-              </AnimatePresence>
+              <div key={step} className="animate-step-in">
+                {getStepContent()}
+              </div>
             </div>
 
             {/* Navigation buttons */}

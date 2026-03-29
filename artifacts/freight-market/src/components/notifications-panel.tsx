@@ -2,7 +2,6 @@ import { useState, useEffect, useRef } from "react";
 import { Bell, BellRing, Check, CheckCheck, Trash2, X, Loader2 } from "lucide-react";
 import { cn, getAuthOptions } from "@/lib/utils";
 import { useAuth } from "@/contexts/auth-context";
-import { motion, AnimatePresence } from "framer-motion";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 
@@ -114,15 +113,21 @@ export function NotificationsPanel({ unreadCount, onCountChange }: { unreadCount
         )}
       </button>
 
-      <AnimatePresence>
-        {open && (
-          <motion.div
-            initial={{ opacity: 0, scale: 0.95, y: -8 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: -8 }}
-            transition={{ duration: 0.15, ease: "easeOut" }}
-            className="absolute right-0 top-full mt-2 w-80 bg-white rounded-2xl border border-slate-200 shadow-2xl z-50 overflow-hidden"
-          >
+      <div
+        style={{
+          position: "absolute",
+          right: 0,
+          top: "100%",
+          marginTop: "8px",
+          width: "320px",
+          zIndex: 50,
+          opacity: open ? 1 : 0,
+          transform: open ? "scale(1) translateY(0)" : "scale(0.95) translateY(-8px)",
+          pointerEvents: open ? "auto" : "none",
+          transition: "opacity 0.15s ease, transform 0.15s ease",
+        }}
+        className="bg-white rounded-2xl border border-slate-200 shadow-2xl overflow-hidden"
+      >
             {/* Header */}
             <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between bg-slate-50">
               <h3 className="font-display font-bold text-base text-foreground">Notificações</h3>
@@ -204,9 +209,7 @@ export function NotificationsPanel({ unreadCount, onCountChange }: { unreadCount
                 </div>
               )}
             </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      </div>
     </div>
   );
 }

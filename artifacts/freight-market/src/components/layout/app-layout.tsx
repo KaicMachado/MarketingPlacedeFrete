@@ -24,7 +24,6 @@ import {
   Calculator,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { motion, AnimatePresence } from "framer-motion";
 import { cn, getAuthOptions } from "@/lib/utils";
 import { NotificationsPanel } from "@/components/notifications-panel";
 
@@ -226,47 +225,47 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
         </div>
       </header>
 
-      {/* Mobile Menu Overlay */}
-      <AnimatePresence>
-        {isMobileMenuOpen && (
-          <>
-            <motion.div
-              initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-              className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 md:hidden"
-              onClick={() => setIsMobileMenuOpen(false)}
-            />
-            <motion.div
-              initial={{ x: "100%" }} animate={{ x: 0 }} exit={{ x: "100%" }}
-              transition={{ type: "spring", damping: 25, stiffness: 200 }}
-              className="fixed top-0 right-0 bottom-0 w-[300px] bg-sidebar z-50 md:hidden flex flex-col shadow-2xl border-l border-sidebar-border"
-            >
-              <div className="p-6 flex justify-end border-b border-sidebar-border/50">
-                <button onClick={() => setIsMobileMenuOpen(false)} className="p-2 text-sidebar-foreground/60 hover:text-sidebar-foreground bg-sidebar-accent rounded-full">
-                  <X className="w-6 h-6" />
-                </button>
-              </div>
-              <div className="flex-1 py-8 px-4 space-y-2 overflow-y-auto">
-                <NavLinks onClick={() => setIsMobileMenuOpen(false)} />
-              </div>
-              <div className="p-6 border-t border-sidebar-border/50">
-                <div className="flex items-center gap-3 mb-6">
-                  <div className="w-12 h-12 rounded-full bg-primary/20 flex items-center justify-center text-primary-foreground font-bold border border-primary/30">
-                    {user.name.charAt(0).toUpperCase()}
-                  </div>
-                  <div>
-                    <p className="font-semibold text-sm text-sidebar-foreground">{user.name}</p>
-                    <span className={cn("text-xs font-bold px-2 py-0.5 rounded-full mt-0.5 inline-block", roleColor)}>{roleLabel}</span>
-                  </div>
-                </div>
-                <Button variant="ghost" className="w-full justify-start text-red-400 hover:text-red-300 hover:bg-red-400/10 font-semibold" onClick={logout}>
-                  <LogOut className="w-5 h-5 mr-3" />
-                  Sair
-                </Button>
-              </div>
-            </motion.div>
-          </>
-        )}
-      </AnimatePresence>
+      {/* Mobile Menu Overlay — CSS transition, sem Framer Motion */}
+      <div
+        className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 md:hidden"
+        style={{
+          opacity: isMobileMenuOpen ? 1 : 0,
+          pointerEvents: isMobileMenuOpen ? "auto" : "none",
+          transition: "opacity 0.2s ease",
+        }}
+        onClick={() => setIsMobileMenuOpen(false)}
+      />
+      <div
+        className="fixed top-0 right-0 bottom-0 w-[300px] bg-sidebar z-50 md:hidden flex flex-col shadow-2xl border-l border-sidebar-border"
+        style={{
+          transform: isMobileMenuOpen ? "translateX(0)" : "translateX(100%)",
+          transition: "transform 0.28s cubic-bezier(0.25,0.46,0.45,0.94)",
+        }}
+      >
+        <div className="p-6 flex justify-end border-b border-sidebar-border/50">
+          <button onClick={() => setIsMobileMenuOpen(false)} className="p-2 text-sidebar-foreground/60 hover:text-sidebar-foreground bg-sidebar-accent rounded-full">
+            <X className="w-6 h-6" />
+          </button>
+        </div>
+        <div className="flex-1 py-8 px-4 space-y-2 overflow-y-auto">
+          <NavLinks onClick={() => setIsMobileMenuOpen(false)} />
+        </div>
+        <div className="p-6 border-t border-sidebar-border/50">
+          <div className="flex items-center gap-3 mb-6">
+            <div className="w-12 h-12 rounded-full bg-primary/20 flex items-center justify-center text-primary-foreground font-bold border border-primary/30">
+              {user.name.charAt(0).toUpperCase()}
+            </div>
+            <div>
+              <p className="font-semibold text-sm text-sidebar-foreground">{user.name}</p>
+              <span className={cn("text-xs font-bold px-2 py-0.5 rounded-full mt-0.5 inline-block", roleColor)}>{roleLabel}</span>
+            </div>
+          </div>
+          <Button variant="ghost" className="w-full justify-start text-red-400 hover:text-red-300 hover:bg-red-400/10 font-semibold" onClick={logout}>
+            <LogOut className="w-5 h-5 mr-3" />
+            Sair
+          </Button>
+        </div>
+      </div>
 
       {/* Main Content */}
       <main className="flex-1 overflow-x-hidden w-full">

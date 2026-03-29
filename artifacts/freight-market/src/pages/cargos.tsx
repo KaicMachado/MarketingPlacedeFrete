@@ -4,7 +4,6 @@ import { useAuth } from "@/contexts/auth-context";
 import { cn } from "@/lib/utils";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
-import { motion, AnimatePresence } from "framer-motion";
 import {
   Search, SlidersHorizontal, X, Truck, MapPin, Scale, DollarSign,
   Zap, Heart, Loader2, PackageOpen, ArrowRight, RotateCcw, CheckCircle2,
@@ -89,8 +88,7 @@ function CargoCard({ cargo, onOpen, onFav, isFav, favPending, canFavorite }: {
   const isTrack = cargo.isTrackable === 1;
 
   return (
-    <motion.div
-      layout initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, scale: 0.97 }}
+    <div
       onClick={onOpen}
       className={cn(
         "group bg-card border rounded-3xl overflow-hidden cursor-pointer flex flex-col hover:shadow-xl hover:shadow-primary/8 hover:-translate-y-0.5 transition-all duration-200",
@@ -197,7 +195,7 @@ function CargoCard({ cargo, onOpen, onFav, isFav, favPending, canFavorite }: {
           <span className="text-xs font-semibold">{cargo.proposalCount}</span>
         </div>
       </div>
-    </motion.div>
+    </div>
   );
 }
 
@@ -231,10 +229,7 @@ function CargoDetailDrawer({ cargo, onClose, canPropose, token }: {
   return (
     <div className="fixed inset-0 z-50 flex">
       <div className="flex-1 bg-black/40 backdrop-blur-sm" onClick={onClose} />
-      <motion.div
-        initial={{ x: "100%" }} animate={{ x: 0 }} exit={{ x: "100%" }}
-        transition={{ type: "spring", damping: 30, stiffness: 300 }}
-        className="w-full max-w-md bg-card border-l border-border shadow-2xl overflow-y-auto flex flex-col">
+      <div className="w-full max-w-md bg-card border-l border-border shadow-2xl overflow-y-auto flex flex-col animate-slide-in-right">
 
         {/* Header */}
         <div className="sticky top-0 bg-card/95 backdrop-blur border-b border-border px-6 py-4 flex items-center justify-between z-10">
@@ -411,7 +406,7 @@ function CargoDetailDrawer({ cargo, onClose, canPropose, token }: {
             </div>
           )}
         </div>
-      </motion.div>
+      </div>
     </div>
   );
 }
@@ -563,12 +558,16 @@ export default function CargosList() {
         )}
       </div>
 
-      {/* Filter panel */}
-      <AnimatePresence>
-        {showFilters && (
-          <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }}
-            className="overflow-hidden">
-            <div className="bg-card border border-border rounded-2xl p-5 space-y-5">
+      {/* Filter panel — CSS grid-rows, sem Framer Motion */}
+      <div
+        style={{
+          display: "grid",
+          gridTemplateRows: showFilters ? "1fr" : "0fr",
+          transition: "grid-template-rows 0.25s ease",
+        }}
+      >
+        <div className="overflow-hidden">
+        <div className="bg-card border border-border rounded-2xl p-5 space-y-5">
               {/* Região */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <FilterSelect label="Estado de Origem" value={filterOriginState}
@@ -617,9 +616,8 @@ export default function CargosList() {
                 </button>
               </div>
             </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+        </div>
+      </div>
 
       {/* Results count */}
       {hasFilters && (
@@ -655,34 +653,30 @@ export default function CargosList() {
           </button>
         </div>
       ) : (
-        <motion.div layout className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5">
-          <AnimatePresence mode="popLayout">
-            {filtered.map(cargo => (
-              <CargoCard
-                key={cargo.id}
-                cargo={cargo}
-                onOpen={() => setSelectedCargo(cargo)}
-                onFav={(e) => toggleFavorite(cargo.id, e)}
-                isFav={favoriteIds.has(cargo.id)}
-                favPending={togglingFav === cargo.id}
-                canFavorite={canFavorite}
-              />
-            ))}
-          </AnimatePresence>
-        </motion.div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5">
+          {filtered.map(cargo => (
+            <CargoCard
+              key={cargo.id}
+              cargo={cargo}
+              onOpen={() => setSelectedCargo(cargo)}
+              onFav={(e) => toggleFavorite(cargo.id, e)}
+              isFav={favoriteIds.has(cargo.id)}
+              favPending={togglingFav === cargo.id}
+              canFavorite={canFavorite}
+            />
+          ))}
+        </div>
       )}
 
       {/* Detail drawer */}
-      <AnimatePresence>
-        {selectedCargo && (
-          <CargoDetailDrawer
-            cargo={selectedCargo}
-            onClose={() => setSelectedCargo(null)}
-            canPropose={canPropose}
-            token={token}
-          />
-        )}
-      </AnimatePresence>
+      {selectedCargo && (
+        <CargoDetailDrawer
+          cargo={selectedCargo}
+          onClose={() => setSelectedCargo(null)}
+          canPropose={canPropose}
+          token={token}
+        />
+      )}
     </div>
   );
 }

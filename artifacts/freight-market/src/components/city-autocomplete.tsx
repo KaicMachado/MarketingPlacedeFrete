@@ -2,7 +2,6 @@ import { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import { createPortal } from "react-dom";
 import { Loader2, MapPin, X, Building2, Search, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { motion, AnimatePresence } from "framer-motion";
 
 // ─── Mapa UF ──────────────────────────────────────────────────────────────────
 const STATE_TO_UF: Record<string, string> = {
@@ -282,25 +281,26 @@ export default function CityAutocomplete({
         </p>
       )}
 
-      {/* Dropdown via portal — evita conflito com Suspense/AnimatePresence */}
+      {/* Dropdown via portal — CSS transition, sem Framer Motion */}
       {createPortal(
-        <AnimatePresence>
+        <div
+          id={`city-portal-${label}`}
+          style={{
+            position: "absolute",
+            top: dropdownPos.top,
+            left: dropdownPos.left,
+            width: dropdownPos.width,
+            zIndex: 9999,
+            opacity: showSuggestion ? 1 : 0,
+            transform: showSuggestion ? "translateY(0) scale(1)" : "translateY(-4px) scale(0.98)",
+            pointerEvents: showSuggestion ? "auto" : "none",
+            transition: "opacity 0.12s ease, transform 0.12s ease",
+            visibility: dropdownPos.width > 0 ? "visible" : "hidden",
+          }}
+          className="bg-card border border-border rounded-2xl shadow-2xl shadow-black/10 overflow-hidden"
+          role="listbox">
           {showSuggestion && (
-            <motion.div
-              id={`city-portal-${label}`}
-              initial={{ opacity: 0, y: -4, scale: 0.98 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: -4, scale: 0.98 }}
-              transition={{ duration: 0.12 }}
-              style={{
-                position: "absolute",
-                top: dropdownPos.top,
-                left: dropdownPos.left,
-                width: dropdownPos.width,
-                zIndex: 9999,
-              }}
-              className="bg-card border border-border rounded-2xl shadow-2xl shadow-black/10 overflow-hidden"
-              role="listbox">
+            <>
               <div className="px-3 py-2 border-b border-border/60 flex items-center justify-between">
                 <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wide">
                   {results.length} cidade{results.length !== 1 ? "s" : ""} encontrada{results.length !== 1 ? "s" : ""}
@@ -349,9 +349,9 @@ export default function CityAutocomplete({
                   );
                 })}
               </div>
-            </motion.div>
+            </>
           )}
-        </AnimatePresence>,
+        </div>,
         document.body
       )}
 
