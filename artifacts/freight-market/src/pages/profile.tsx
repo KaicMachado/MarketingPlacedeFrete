@@ -15,7 +15,7 @@ const TABS = [
   { id: "seguranca", label: "Segurança" },
 ] as const;
 
-const VEHICLE_TYPES = ["VUC","Toco","Truck (3 eixos)","Bitruck","Carreta","Carreta LS","Bi-trem","Vanderleia","Romeu e Julieta","Van / Utilitário","Moto"];
+const VEHICLE_TYPES = ["VUC","Toco","Truck","Bitruck","Carreta","Carreta LS","Bi-trem","Vanderleia","Romeu e Julieta","Van / Utilitário","Moto"];
 const CNH_CATEGORIES = ["A","B","AB","C","D","E"];
 const ESTADOS = ["AC","AL","AM","AP","BA","CE","DF","ES","GO","MA","MG","MS","MT","PA","PB","PE","PI","PR","RJ","RN","RO","RR","RS","SC","SE","SP","TO"];
 

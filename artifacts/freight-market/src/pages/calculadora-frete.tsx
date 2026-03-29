@@ -22,7 +22,7 @@ const RouteAlertsPanel = lazy(() => import("@/components/route-alerts-panel"));
 
 // ─── Constants ──────────────────────────────────────────────────────────────
 const VEHICLE_TYPES = [
-  "VUC","Toco","Truck (3 eixos)","Bitruck","Carreta","Carreta LS",
+  "VUC","Toco","Truck","Bitruck","Carreta","Carreta LS",
   "Bi-trem","Vanderleia","Romeu e Julieta","Van / Utilitário","Moto",
 ];
 const CARGO_TYPES = [
@@ -32,7 +32,7 @@ const CARGO_TYPES = [
 ];
 const VEHICLE_CONSUMPTION_KML: Record<string, number> = {
   "Moto": 25.0, "VUC": 8.5, "Van / Utilitário": 9.0,
-  "Toco": 7.0, "Truck (3 eixos)": 5.5, "Bitruck": 4.5,
+  "Toco": 7.0, "Truck": 5.5, "Bitruck": 4.5,
   "Romeu e Julieta": 3.8, "Carreta": 3.2,
   "Vanderleia": 3.0, "Carreta LS": 2.8, "Bi-trem": 2.5,
 };
@@ -137,7 +137,7 @@ interface CalcResult {
 
 const DEFAULT_FORM = {
   // Seção 1 – Veículo
-  vehicleType: "Truck (3 eixos)",
+  vehicleType: "Truck",
   customAxles: "",
   // Seção 2 – Carga
   cargoType: "Geral",
@@ -567,7 +567,7 @@ export default function CalculadoraFrete() {
                 <div className="flex flex-wrap gap-1.5 mt-2">
                   {([
                     { axles: 2, label: "Moto/VUC/Toco" },
-                    { axles: 3, label: "Truck (3 eixos)" },
+                    { axles: 3, label: "Truck" },
                     { axles: 4, label: "Bitruck" },
                     { axles: 5, label: "Romeu e Julieta" },
                     { axles: 6, label: "Carreta" },

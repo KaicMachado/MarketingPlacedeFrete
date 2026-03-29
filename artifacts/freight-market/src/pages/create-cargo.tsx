@@ -20,7 +20,7 @@ import { cn } from "@/lib/utils";
 const VEHICLE_TYPES = [
   { value: "vuc",         label: "VUC" },
   { value: "toco",        label: "Toco (2 eixos)" },
-  { value: "truck",       label: "Truck (3 eixos)" },
+  { value: "truck",       label: "Truck" },
   { value: "van",         label: "Van / Furgão" },
   { value: "semi",        label: "Carreta Simples" },
   { value: "bitruck",     label: "Bi-Truck" },

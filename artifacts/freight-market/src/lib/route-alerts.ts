@@ -350,7 +350,7 @@ export const VEHICLE_AXLES: Record<string, number> = {
   "Van / Utilitário":2,
   "VUC":             2,
   "Toco":            2,
-  "Truck (3 eixos)": 3,
+  "Truck": 3,
   "Bitruck":         4,
   "Romeu e Julieta": 5,
   "Carreta":         6,
