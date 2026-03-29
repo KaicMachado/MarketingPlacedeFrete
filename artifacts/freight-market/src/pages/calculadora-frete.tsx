@@ -21,6 +21,61 @@ const RouteMap = lazy(() => import("@/components/route-map"));
 const RouteAlertsPanel = lazy(() => import("@/components/route-alerts-panel"));
 
 // ─── Constants ──────────────────────────────────────────────────────────────
+// ─── Tabela ICMS 2025 ───────────────────────────────────────────────────────
+// Fonte: Resolução Senado Federal nº 22/1989 + legislações estaduais vigentes
+const SOUTH_SOUTHEAST = ["SP","RJ","MG","ES","PR","SC","RS"];
+const ICMS_INTERNAL_RATES: Record<string, { rate: number; note?: string }> = {
+  AC: { rate: 20,   note: "↑ LC 481/2024 (abr/2025)" },
+  AL: { rate: 19 },
+  AM: { rate: 20 },
+  AP: { rate: 18 },
+  BA: { rate: 19 },
+  CE: { rate: 20 },
+  DF: { rate: 20 },
+  ES: { rate: 17 },
+  GO: { rate: 19,   note: "Lei 22.460/2023" },
+  MA: { rate: 23,   note: "↑ Lei 12.426/2024 (fev/2025)" },
+  MG: { rate: 18 },
+  MS: { rate: 17 },
+  MT: { rate: 17 },
+  PA: { rate: 19 },
+  PB: { rate: 20 },
+  PE: { rate: 20.5, note: "Inclui adicional FECOEP" },
+  PI: { rate: 22.5, note: "↑ Lei 8.558/2024 (abr/2025)" },
+  PR: { rate: 19.5, note: "Inclui adicional FECOEP" },
+  RJ: { rate: 20,   note: "Inclui FECP (2%)" },
+  RN: { rate: 20,   note: "↑ Lei 11.999/2024 (mar/2025)" },
+  RO: { rate: 19.5 },
+  RR: { rate: 20 },
+  RS: { rate: 17.5 },
+  SC: { rate: 17 },
+  SE: { rate: 19 },
+  SP: { rate: 18 },
+  TO: { rate: 20,   note: "Lei 4.141/2023" },
+};
+const UF_NAMES: Record<string, string> = {
+  AC:"Acre", AL:"Alagoas", AM:"Amazonas", AP:"Amapá", BA:"Bahia",
+  CE:"Ceará", DF:"Dist. Federal", ES:"Espírito Santo", GO:"Goiás",
+  MA:"Maranhão", MG:"Minas Gerais", MS:"Mato Grosso do Sul", MT:"Mato Grosso",
+  PA:"Pará", PB:"Paraíba", PE:"Pernambuco", PI:"Piauí", PR:"Paraná",
+  RJ:"Rio de Janeiro", RN:"Rio G. Norte", RO:"Rondônia", RR:"Roraima",
+  RS:"Rio G. Sul", SC:"Santa Catarina", SE:"Sergipe", SP:"São Paulo",
+  TO:"Tocantins",
+};
+const ALL_UFS = Object.keys(UF_NAMES).sort();
+
+function getIcmsRate(origin: string, dest: string): { rate: number; tipo: string; desc: string } {
+  if (!origin || !dest) return { rate: 0, tipo: "", desc: "" };
+  if (origin === dest) {
+    const r = ICMS_INTERNAL_RATES[origin]?.rate ?? 18;
+    return { rate: r, tipo: "Interna", desc: `Operação dentro do ${UF_NAMES[origin]} — alíquota interna` };
+  }
+  const fromSS = SOUTH_SOUTHEAST.includes(origin);
+  const toSS   = SOUTH_SOUTHEAST.includes(dest);
+  if (fromSS && !toSS) return { rate: 7, tipo: "Interestadual", desc: "Sul/Sudeste → Norte/Nordeste/Centro-Oeste — Res. Senado 22/1989" };
+  return { rate: 12, tipo: "Interestadual", desc: "Demais operações interestaduais — Res. Senado 22/1989" };
+}
+
 const VEHICLE_TYPES = [
   "VUC","Toco","Truck","Bitruck","Carreta","Carreta LS",
   "Bi-trem","Vanderleia","Romeu e Julieta","Van / Utilitário","Moto",
@@ -244,6 +299,12 @@ export default function CalculadoraFrete() {
   // Multi-stop
   const [extraStops, setExtraStops] = useState<ExtraStop[]>([]);
   const [legResults, setLegResults] = useState<LegResult[]>([]);
+
+  // Tabela ICMS
+  const [showIcmsTable, setShowIcmsTable] = useState(false);
+  const [icmsOriginUF, setIcmsOriginUF] = useState("");
+  const [icmsDestUF, setIcmsDestUF] = useState("");
+  const [icmsTab, setIcmsTab] = useState<"consulta" | "interna">("consulta");
 
   // Salvar cálculo
   const [saving, setSaving] = useState(false);
@@ -677,13 +738,24 @@ export default function CalculadoraFrete() {
               <div className="p-3 rounded-xl bg-muted/40 space-y-2.5">
                 <div className="flex items-center justify-between">
                   <Toggle checked={form.applyIcms} onChange={setBool("applyIcms")} label="ICMS sobre Frete" />
-                  {form.applyIcms && (
-                    <div className="flex items-center gap-2">
-                      <Input type="number" placeholder="12" step="0.5" value={form.icmsPercent} onChange={set("icmsPercent")} className="w-20 text-center h-8 text-xs" />
-                      <span className="text-xs text-muted-foreground font-bold">%</span>
-                    </div>
-                  )}
+                  <div className="flex items-center gap-2">
+                    {form.applyIcms && (
+                      <>
+                        <Input type="number" placeholder="12" step="0.5" value={form.icmsPercent} onChange={set("icmsPercent")} className="w-20 text-center h-8 text-xs" />
+                        <span className="text-xs text-muted-foreground font-bold">%</span>
+                      </>
+                    )}
+                  </div>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => setShowIcmsTable(true)}
+                  className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl border border-dashed border-red-300 bg-red-50 hover:bg-red-100 text-red-700 text-xs font-bold transition group"
+                >
+                  <Receipt className="w-3.5 h-3.5" />
+                  TABELA GERAL ICMS
+                  <ChevronRight className="w-3.5 h-3.5 ml-auto group-hover:translate-x-0.5 transition" />
+                </button>
                 <div className="flex items-center justify-between">
                   <Toggle checked={form.applyIss} onChange={setBool("applyIss")} label="ISS (Prestação de Serviço)" />
                   {form.applyIss && (
@@ -1370,6 +1442,210 @@ export default function CalculadoraFrete() {
           </div>
         )}
       </div>
+
+      {/* ─── MODAL TABELA ICMS ─── */}
+      {showIcmsTable && (() => {
+        const icmsResult = getIcmsRate(icmsOriginUF, icmsDestUF);
+        return (
+          <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-2 sm:p-4" onClick={() => setShowIcmsTable(false)}>
+            <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" />
+            <div
+              className="relative bg-card border border-border rounded-3xl w-full max-w-2xl shadow-2xl flex flex-col max-h-[92vh]"
+              onClick={e => e.stopPropagation()}>
+              {/* Header */}
+              <div className="flex items-center gap-3 px-5 py-4 border-b border-border shrink-0">
+                <div className="w-10 h-10 rounded-2xl bg-red-100 flex items-center justify-center">
+                  <Receipt className="w-5 h-5 text-red-600" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="font-display font-bold text-foreground">Tabela Geral de ICMS</p>
+                  <p className="text-[10px] text-muted-foreground">Frete Rodoviário · Res. Senado nº 22/1989 + legislações estaduais 2025</p>
+                </div>
+                <button onClick={() => setShowIcmsTable(false)} className="p-1.5 rounded-lg hover:bg-muted transition shrink-0">
+                  <X className="w-4 h-4 text-muted-foreground" />
+                </button>
+              </div>
+
+              {/* Tabs */}
+              <div className="flex gap-1 px-5 pt-4 shrink-0">
+                {[
+                  { key: "consulta", label: "Consultar Alíquota" },
+                  { key: "interna",  label: "Alíquotas Internas" },
+                ].map(t => (
+                  <button
+                    key={t.key}
+                    onClick={() => setIcmsTab(t.key as any)}
+                    className={cn(
+                      "px-4 py-2 rounded-xl text-xs font-bold transition",
+                      icmsTab === t.key
+                        ? "bg-red-600 text-white shadow"
+                        : "bg-muted text-muted-foreground hover:bg-muted/80",
+                    )}>
+                    {t.label}
+                  </button>
+                ))}
+              </div>
+
+              {/* Content */}
+              <div className="overflow-y-auto flex-1 px-5 pb-5 pt-4 space-y-4">
+                {icmsTab === "consulta" && (
+                  <>
+                    {/* Regras rápidas */}
+                    <div className="bg-muted/40 rounded-2xl p-4">
+                      <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest mb-3">Regras Gerais — Resolução Senado nº 22/1989</p>
+                      <div className="space-y-2">
+                        {[
+                          { orig: "Sul/Sudeste (SP MG RJ ES PR SC RS)", dest: "Sul/Sudeste", rate: "12%", color: "bg-amber-50 border-amber-200 text-amber-800" },
+                          { orig: "Sul/Sudeste (SP MG RJ ES PR SC RS)", dest: "Norte / Nordeste / Centro-Oeste", rate: "7%", color: "bg-green-50 border-green-200 text-green-800" },
+                          { orig: "Norte / Nordeste / Centro-Oeste", dest: "Qualquer estado", rate: "12%", color: "bg-amber-50 border-amber-200 text-amber-800" },
+                          { orig: "Mesmo estado (intraestadual)", dest: "—", rate: "Interna*", color: "bg-blue-50 border-blue-200 text-blue-800" },
+                        ].map((row, i) => (
+                          <div key={i} className={cn("flex items-center gap-3 px-3 py-2 rounded-xl border text-xs", row.color)}>
+                            <span className="flex-1 font-medium">{row.orig}</span>
+                            <ArrowRight className="w-3 h-3 shrink-0" />
+                            <span className="flex-1 font-medium">{row.dest}</span>
+                            <span className="font-display font-bold text-base shrink-0 w-14 text-right">{row.rate}</span>
+                          </div>
+                        ))}
+                      </div>
+                      <p className="text-[10px] text-muted-foreground mt-2">* Alíquota interna varia de 17% (MS, MT, SC, ES) a 23% (MA). Consulte a aba "Alíquotas Internas".</p>
+                    </div>
+
+                    {/* Verificador por UF */}
+                    <div className="bg-card border border-border rounded-2xl p-4">
+                      <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest mb-3 flex items-center gap-1.5">
+                        <Calculator className="w-3 h-3" /> Verificador de Alíquota por Rota
+                      </p>
+                      <div className="flex items-center gap-3 mb-3">
+                        <div className="flex-1">
+                          <label className="text-[10px] text-muted-foreground font-semibold uppercase mb-1 block">UF Origem</label>
+                          <select
+                            value={icmsOriginUF}
+                            onChange={e => setIcmsOriginUF(e.target.value)}
+                            className="w-full border border-border rounded-xl px-3 py-2 text-sm bg-background focus:outline-none focus:ring-2 focus:ring-red-400/40">
+                            <option value="">Selecione…</option>
+                            {ALL_UFS.map(uf => <option key={uf} value={uf}>{uf} — {UF_NAMES[uf]}</option>)}
+                          </select>
+                        </div>
+                        <ArrowRight className="w-4 h-4 text-muted-foreground shrink-0 mt-5" />
+                        <div className="flex-1">
+                          <label className="text-[10px] text-muted-foreground font-semibold uppercase mb-1 block">UF Destino</label>
+                          <select
+                            value={icmsDestUF}
+                            onChange={e => setIcmsDestUF(e.target.value)}
+                            className="w-full border border-border rounded-xl px-3 py-2 text-sm bg-background focus:outline-none focus:ring-2 focus:ring-red-400/40">
+                            <option value="">Selecione…</option>
+                            {ALL_UFS.map(uf => <option key={uf} value={uf}>{uf} — {UF_NAMES[uf]}</option>)}
+                          </select>
+                        </div>
+                      </div>
+
+                      {icmsOriginUF && icmsDestUF && (
+                        <div className={cn(
+                          "rounded-2xl p-4 border text-center",
+                          icmsResult.tipo === "Interna" ? "bg-blue-50 border-blue-200"
+                            : icmsResult.rate === 7 ? "bg-green-50 border-green-200"
+                            : "bg-amber-50 border-amber-200",
+                        )}>
+                          <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground mb-1">
+                            {icmsOriginUF} → {icmsDestUF} · {icmsResult.tipo}
+                          </p>
+                          <p className={cn(
+                            "font-display font-bold text-5xl mb-1",
+                            icmsResult.tipo === "Interna" ? "text-blue-700"
+                              : icmsResult.rate === 7 ? "text-green-700" : "text-amber-700",
+                          )}>
+                            {icmsResult.rate}%
+                          </p>
+                          <p className="text-xs text-muted-foreground">{icmsResult.desc}</p>
+                          <button
+                            onClick={() => {
+                              setForm(p => ({ ...p, applyIcms: true, icmsPercent: String(icmsResult.rate) }));
+                              setShowIcmsTable(false);
+                            }}
+                            className="mt-3 w-full bg-red-600 hover:bg-red-700 text-white text-sm font-bold py-2 rounded-xl transition">
+                            Aplicar {icmsResult.rate}% ao Cálculo
+                          </button>
+                        </div>
+                      )}
+                      {(!icmsOriginUF || !icmsDestUF) && (
+                        <div className="text-center py-4 text-xs text-muted-foreground">
+                          Selecione a UF de origem e destino para ver a alíquota aplicável.
+                        </div>
+                      )}
+                    </div>
+                  </>
+                )}
+
+                {icmsTab === "interna" && (
+                  <div className="bg-card border border-border rounded-2xl overflow-hidden">
+                    <div className="px-4 py-3 border-b border-border bg-muted/30">
+                      <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest">
+                        Alíquotas Internas por Estado — Vigência 2025
+                      </p>
+                      <p className="text-[10px] text-muted-foreground mt-0.5">Aplicável em fretes dentro do mesmo estado (intermunicipal)</p>
+                    </div>
+                    <div className="divide-y divide-border">
+                      {ALL_UFS.map(uf => {
+                        const info = ICMS_INTERNAL_RATES[uf];
+                        if (!info) return null;
+                        const isSS = SOUTH_SOUTHEAST.includes(uf);
+                        return (
+                          <div key={uf} className="flex items-center gap-3 px-4 py-2.5 hover:bg-muted/20 transition">
+                            <span className={cn(
+                              "text-xs font-bold px-2 py-0.5 rounded-lg shrink-0",
+                              isSS ? "bg-blue-100 text-blue-700" : "bg-amber-100 text-amber-700",
+                            )}>
+                              {uf}
+                            </span>
+                            <span className="text-xs text-muted-foreground flex-1">{UF_NAMES[uf]}</span>
+                            {info.note && (
+                              <span className="text-[10px] text-muted-foreground bg-muted px-2 py-0.5 rounded-lg truncate max-w-[180px]">
+                                {info.note}
+                              </span>
+                            )}
+                            <div className="flex items-center gap-2 shrink-0">
+                              <span className="font-display font-bold text-sm text-foreground w-14 text-right">
+                                {info.rate}%
+                              </span>
+                              <button
+                                onClick={() => {
+                                  setForm(p => ({ ...p, applyIcms: true, icmsPercent: String(info.rate) }));
+                                  setShowIcmsTable(false);
+                                }}
+                                className="text-[10px] font-bold bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 px-2 py-1 rounded-lg transition">
+                                Usar
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                    <div className="px-4 py-3 border-t border-border bg-muted/20 flex gap-3">
+                      <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
+                        <span className="bg-blue-100 text-blue-700 px-2 py-0.5 rounded-lg font-bold text-[10px]">UF</span> Sul/Sudeste
+                      </div>
+                      <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
+                        <span className="bg-amber-100 text-amber-700 px-2 py-0.5 rounded-lg font-bold text-[10px]">UF</span> Demais regiões
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* Nota fiscal */}
+                <div className="flex gap-2 px-3 py-2 bg-muted/30 rounded-xl">
+                  <Info className="w-3.5 h-3.5 text-muted-foreground shrink-0 mt-0.5" />
+                  <p className="text-[10px] text-muted-foreground leading-relaxed">
+                    Dados com base na <strong>Resolução do Senado Federal nº 22/1989</strong> e legislações estaduais vigentes em 2025.
+                    O ICMS sobre transporte é calculado <strong>"por dentro"</strong> (integra a própria base de cálculo).
+                    Consulte sempre o SEFAZ do estado de origem e seu contador para casos específicos.
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* ─── MODAL SALVAR ─── */}
       {showSaveModal && (
