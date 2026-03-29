@@ -1,5 +1,5 @@
 import { Injectable, Inject, BadRequestException } from '@nestjs/common';
-import { getAnttMinimumPerKm, BASE_COST_PER_KM, ANTT_TABLE, VEHICLE_CAPACITY_TONS, ICMS_RATES } from './antt-table.js';
+import { getAnttMinimum2026, BASE_COST_PER_KM, VEHICLE_CAPACITY_TONS, ICMS_RATES, getAnttTableSummary } from './antt-table.js';
 
 export interface FreightCalculatorInput {
   origin: string;
@@ -109,15 +109,17 @@ export class FreightCalculatorService {
     const cubedWeight = volumeM3 > 0 ? volumeM3 * FATOR_CUBAGEM : 0;
     const effectiveWeight = Math.max(weight, cubedWeight);
 
-    // ── ANTT ─────────────────────────────────────────────────────
-    let anttPerKm = getAnttMinimumPerKm(vehicleType, km);
-    if (isDangerousCargo) anttPerKm *= 1.30;
-
-    const anttMinimum = anttPerKm * km;
-
-    // Determinar faixa ANTT
-    const faixa = ANTT_TABLE.find(r => km >= r.minKm && km <= r.maxKm) ?? ANTT_TABLE[ANTT_TABLE.length - 1];
-    const anttFaixa = `${faixa.minKm}–${faixa.maxKm === 99999 ? '∞' : faixa.maxKm} km`;
+    // ── ANTT (Portaria SUROC nº 4/2026 — Res. 6.076/2026) ────────
+    // Fórmula oficial: Piso = (km × CCD) + CC
+    const anttResult = getAnttMinimum2026({
+      vehicleType,
+      cargoType,
+      km,
+      isDangerous: isDangerousCargo,
+    });
+    const anttPerKm = anttResult.ccd;
+    const anttMinimum = anttResult.total;
+    const anttFaixa = `${anttResult.eixos} eixos — ${anttResult.categoria.replace(/-/g, ' ')}`;
 
     // ── Modelo 1: Frete por KM ───────────────────────────────────
     const baseCostPerKm = BASE_COST_PER_KM[vehicleType] ?? 4.10;
@@ -158,7 +160,7 @@ export class FreightCalculatorService {
       }] : []),
       {
         name: 'Mínimo ANTT',
-        description: `R$ ${anttPerKm.toFixed(2)}/km × ${km.toLocaleString('pt-BR')} km (tabela oficial)`,
+        description: `(${km.toLocaleString('pt-BR')} km × R$ ${anttPerKm.toFixed(4)}/km) + R$ ${anttResult.cc.toFixed(2)} CC`,
         baseValue: Math.round(freteAntt * 100) / 100,
         isBelowAntt: false,
       },
@@ -243,6 +245,12 @@ export class FreightCalculatorService {
   }
 
   getAnttTable() {
-    return { table: ANTT_TABLE, updatedAt: '2024-01-01', resolution: 'ANTT 6.442/2021' };
+    return {
+      table: getAnttTableSummary(),
+      updatedAt: '2026-03-20',
+      resolution: 'Resolução ANTT nº 6.076/2026 + Portaria SUROC nº 4/2026',
+      dieselRef: 'R$ 7,35/litro (ANP, 15-21/mar/2026)',
+      formula: 'Piso (R$) = (km × CCD) + CC',
+    };
   }
 }

@@ -529,11 +529,11 @@ export default function CalculadoraFrete() {
               <Toggle checked={form.isDangerousCargo} onChange={v => {
                 setBool("isDangerousCargo")(v);
                 setRoutes([]);
-              }} label="Carga perigosa (adicional ANTT +30%)" />
+              }} label="Carga perigosa (tabela própria ANTT — SUROC 4/2026)" />
               {form.isDangerousCargo && (
                 <div className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-semibold">
                   <AlertTriangle className="w-4 h-4 shrink-0" />
-                  Piso mínimo ANTT acrescido de 30% por carga perigosa
+                  Piso mínimo ANTT calculado pela tabela de carga perigosa (Portaria SUROC nº 4/2026)
                 </div>
               )}
             </div>
@@ -1093,7 +1093,7 @@ export default function CalculadoraFrete() {
                   {fmtCurrency(result.anttMinimum)}
                 </p>
                 <p className="text-xs text-muted-foreground mt-1">
-                  R$ {fmtNumber(result.anttCostPerKm)}/km · Faixa {result.anttFaixa} · Res. 6.442/2021
+                  CCD R$ {fmtNumber(result.anttCostPerKm)}/km · {result.anttFaixa} · SUROC 4/2026
                 </p>
                 <div className="mt-3 pt-3 border-t border-current/10 flex items-center justify-between">
                   <span className="text-xs font-bold" style={{ color: result.profitMargin >= 0 ? "#15803d" : "#b91c1c" }}>Margem sobre ANTT</span>
@@ -1311,7 +1311,7 @@ function TollSummaryCard({
                 <div className="px-4 py-2.5 bg-emerald-50/70 flex items-center justify-between">
                   <div className="flex items-center gap-1.5 text-[10px] text-emerald-600">
                     <ExternalLink className="w-3 h-3" />
-                    <span>Dados: OpenStreetMap · Tarifas: ANTT Res. 6.442/2021 + reajuste 2024</span>
+                    <span>Dados: OpenStreetMap · Tarifas: Res. ANTT 6.076/2026 · Portaria SUROC 4/2026</span>
                   </div>
                   <span className="text-[10px] text-muted-foreground">Atualizado {realToll.fetchedAt}</span>
                 </div>
