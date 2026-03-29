@@ -77,7 +77,7 @@ function getIcmsRate(origin: string, dest: string): { rate: number; tipo: string
 }
 
 const VEHICLE_TYPES = [
-  "VUC","Toco","Truck","Bitruck","Carreta","Carreta LS",
+  "VUC","3/4","Toco","Truck","Bitruck","Carreta","Carreta LS",
   "Bi-trem","Vanderleia","Romeu e Julieta","Van / Utilitário","Moto",
 ];
 const CARGO_TYPES = [
@@ -87,6 +87,7 @@ const CARGO_TYPES = [
 ];
 const VEHICLE_CONSUMPTION_KML: Record<string, number> = {
   "Moto": 25.0, "VUC": 8.5, "Van / Utilitário": 9.0,
+  "3/4": 7.5,   // Caminhão 3/4 — consumo típico MB Accelo / VW 5.150 carregado
   "Toco": 7.0, "Truck": 5.5, "Bitruck": 4.5,
   "Romeu e Julieta": 3.8, "Carreta": 3.2,
   "Vanderleia": 3.0, "Carreta LS": 2.8, "Bi-trem": 2.5,

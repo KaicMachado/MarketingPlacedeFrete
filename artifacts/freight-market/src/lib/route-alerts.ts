@@ -349,8 +349,9 @@ export const VEHICLE_AXLES: Record<string, number> = {
   "Moto":            2,
   "Van / Utilitário":2,
   "VUC":             2,
+  "3/4":             2,   // Caminhão 3/4 — 2 eixos, Cat. 2 de pedágio
   "Toco":            2,
-  "Truck": 3,
+  "Truck":           3,
   "Bitruck":         4,
   "Romeu e Julieta": 5,
   "Carreta":         6,

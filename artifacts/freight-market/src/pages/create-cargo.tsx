@@ -19,11 +19,12 @@ import { cn } from "@/lib/utils";
 // ─── Tipos de Veículo ────────────────────────────────────────────────────────
 const VEHICLE_TYPES = [
   { value: "vuc",         label: "VUC" },
+  { value: "3/4",         label: "3/4 (Caminhão leve)" },
   { value: "toco",        label: "Toco (2 eixos)" },
-  { value: "truck",       label: "Truck" },
+  { value: "truck",       label: "Truck (3 eixos)" },
   { value: "van",         label: "Van / Furgão" },
   { value: "semi",        label: "Carreta Simples" },
-  { value: "bitruck",     label: "Bi-Truck" },
+  { value: "bitruck",     label: "Bi-Truck (4 eixos)" },
   { value: "bitrem",      label: "Bi-Trem (7 eixos)" },
   { value: "rodotrem",    label: "Rodo-Trem (9 eixos)" },
   { value: "treminhao",   label: "Treminhão" },

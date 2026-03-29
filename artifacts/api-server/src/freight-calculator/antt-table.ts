@@ -51,6 +51,7 @@ export const VEHICLE_EIXOS_ANTT: Record<string, number> = {
   'Moto':             2,
   'VUC':              2,
   'Van / Utilitário': 2,
+  '3/4':              2,   // Caminhão 3/4 — 2 eixos, cat. intermediária entre VUC e Toco
   'Toco':             2,
   'Truck':            3,
   'Bitruck':          4,
@@ -151,6 +152,7 @@ export const BASE_COST_PER_KM: Record<string, number> = {
   'Moto':            1.20,
   'VUC':             2.20,
   'Van / Utilitário':2.20,
+  '3/4':             2.70,  // Caminhão 3/4 — intermediário VUC/Toco (ref. mercado 2026)
   'Toco':            3.30,
   'Truck':           4.20,
   'Bitruck':         5.80,
@@ -163,11 +165,13 @@ export const BASE_COST_PER_KM: Record<string, number> = {
 
 /**
  * Capacidade de carga por tipo de veículo (toneladas)
+ * 3/4: Payload típico 4,5 t (carroceria fechada/baú) — exemplos: VW 5.150, MB Accelo 815
  */
 export const VEHICLE_CAPACITY_TONS: Record<string, number> = {
   'Moto':             0.3,
   'VUC':              3.5,
   'Van / Utilitário': 1.5,
+  '3/4':              4.5,
   'Toco':             8.0,
   'Truck':           14.0,
   'Bitruck':         23.0,
