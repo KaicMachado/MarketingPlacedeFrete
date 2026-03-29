@@ -13,7 +13,7 @@ import {
   Route, Building2, Car, Clock, AlertCircle, Shield, Fuel, Scale,
   MapPin, ArrowRight, ArrowLeftRight, Plus, Trash2,
   Database, Wifi, WifiOff, ChevronRight, ExternalLink,
-  BookmarkPlus, BookmarkCheck, History, X,
+  BookmarkPlus, BookmarkCheck, History, X, Eye,
 } from "lucide-react";
 
 const CityAutocomplete = lazy(() => import("@/components/city-autocomplete"));
@@ -278,6 +278,7 @@ interface HistoryItem {
   suggestedPrice: number;
   tollValue: number;
   createdAt: string;
+  snapshot?: { input: Record<string, unknown>; result: CalcResult } | null;
 }
 
 // ─── Component ───────────────────────────────────────────────────────────────
@@ -318,6 +319,7 @@ export default function CalculadoraFrete() {
   const [saveLabel, setSaveLabel] = useState("");
   const [history, setHistory] = useState<HistoryItem[]>([]);
   const [loadingHistory, setLoadingHistory] = useState(false);
+  const [viewingHistory, setViewingHistory] = useState<HistoryItem | null>(null);
   const [lastInput, setLastInput] = useState<any>(null);
 
   const set = (k: string) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
@@ -1492,12 +1494,20 @@ export default function CalculadoraFrete() {
                         </span>
                       </div>
                     </div>
-                    <button
-                      onClick={() => deleteHistoryItem(h.id)}
-                      className="p-1.5 rounded-lg hover:bg-red-50 hover:text-red-500 text-muted-foreground transition shrink-0"
-                      title="Excluir">
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                    <div className="flex flex-col gap-1 shrink-0">
+                      <button
+                        onClick={() => setViewingHistory(h)}
+                        className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-semibold bg-primary/10 hover:bg-primary/20 text-primary transition">
+                        <Eye className="w-3 h-3" />
+                        Abrir
+                      </button>
+                      <button
+                        onClick={() => deleteHistoryItem(h.id)}
+                        className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-semibold bg-red-50 hover:bg-red-100 text-red-600 transition">
+                        <Trash2 className="w-3 h-3" />
+                        Excluir
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -1505,6 +1515,140 @@ export default function CalculadoraFrete() {
           </div>
         )}
       </div>
+
+      {/* ─── MODAL VISUALIZAR CÁLCULO SALVO ─── */}
+      {viewingHistory && (() => {
+        const snap = viewingHistory.snapshot?.result;
+        const SnapRow = ({ label, value, sub, bold, green, amber }: { label: string; value: string; sub?: string; bold?: boolean; green?: boolean; amber?: boolean }) => (
+          <div className="flex items-center justify-between py-2 border-b border-border/40 last:border-0">
+            <span className="text-xs text-muted-foreground">{label}{sub && <span className="text-[9px] ml-1 opacity-60">{sub}</span>}</span>
+            <span className={cn("text-xs font-semibold tabular-nums", bold && "font-bold text-sm", green && "text-emerald-700", amber && "text-amber-600")}>{value}</span>
+          </div>
+        );
+        return (
+          <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-2 sm:p-4" onClick={() => setViewingHistory(null)}>
+            <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" />
+            <div
+              className="relative bg-card border border-border rounded-3xl w-full max-w-xl shadow-2xl flex flex-col max-h-[92vh]"
+              onClick={e => e.stopPropagation()}>
+
+              {/* Header */}
+              <div className="flex items-center gap-3 px-5 py-4 border-b border-border shrink-0">
+                <div className="w-10 h-10 rounded-2xl bg-primary/10 flex items-center justify-center">
+                  <History className="w-5 h-5 text-primary" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="font-display font-bold text-foreground truncate">
+                    {viewingHistory.label || "Cálculo salvo"}
+                  </p>
+                  <p className="text-[10px] text-muted-foreground">
+                    {viewingHistory.origin} → {viewingHistory.destination} · salvo em {new Date(viewingHistory.createdAt).toLocaleDateString("pt-BR", { day: "2-digit", month: "short", year: "numeric" })}
+                  </p>
+                </div>
+                <button onClick={() => setViewingHistory(null)} className="p-1.5 rounded-lg hover:bg-muted transition shrink-0">
+                  <X className="w-4 h-4 text-muted-foreground" />
+                </button>
+              </div>
+
+              {/* Identificação */}
+              <div className="px-5 py-3 bg-muted/30 border-b border-border shrink-0 flex flex-wrap gap-3">
+                {[
+                  { l: "Veículo", v: viewingHistory.vehicleType },
+                  { l: "Carga", v: viewingHistory.cargoType },
+                  { l: "Peso", v: fmtNumber(viewingHistory.weightKg, 0) + " kg" },
+                  { l: "Distância", v: fmtNumber(viewingHistory.distanceKm, 0) + " km" },
+                ].map(it => (
+                  <div key={it.l} className="flex flex-col">
+                    <span className="text-[9px] text-muted-foreground uppercase tracking-wide">{it.l}</span>
+                    <span className="text-xs font-semibold text-foreground">{it.v}</span>
+                  </div>
+                ))}
+              </div>
+
+              {/* Conteúdo rolável */}
+              <div className="overflow-y-auto flex-1 px-5 py-4 space-y-5">
+
+                {/* Tabela ANTT */}
+                <div>
+                  <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground mb-2">Tabela ANTT</p>
+                  <SnapRow label="Mínimo ANTT" value={fmtCurrency(viewingHistory.anttMinimum)} bold />
+                  {snap && <>
+                    <SnapRow label="Custo/km ANTT" value={fmtCurrency(snap.anttCostPerKm) + "/km"} />
+                    <SnapRow label="Faixa" value={snap.anttFaixa || "—"} />
+                  </>}
+                </div>
+
+                {/* Adicionais */}
+                {snap && (
+                  <div>
+                    <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground mb-2">Custos Adicionais</p>
+                    <SnapRow label="Pedágio" value={fmtCurrency(snap.tollValue)} />
+                    <SnapRow label="Seguro" value={fmtCurrency(snap.insuranceValue)} />
+                    <SnapRow label="GRIS" value={fmtCurrency(snap.grisValue)} />
+                    <SnapRow label="Ad Valorem" value={fmtCurrency(snap.adValoremValue)} />
+                    <SnapRow label="Taxa admin." value={fmtCurrency(snap.adminFee)} />
+                    <SnapRow label="Total adicionais" value={fmtCurrency(snap.totalAdditional)} bold />
+                  </div>
+                )}
+
+                {/* Impostos */}
+                {snap && (
+                  <div>
+                    <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground mb-2">Impostos</p>
+                    {snap.icmsValue > 0 && (
+                      <SnapRow
+                        label="ICMS (por dentro)"
+                        sub={`${snap.icmsRate}% s/ BC ${fmtCurrency(snap.icmsBase)}`}
+                        value={fmtCurrency(snap.icmsValue)}
+                        amber
+                      />
+                    )}
+                    {snap.issValue > 0 && <SnapRow label="ISS" value={fmtCurrency(snap.issValue)} />}
+                    {snap.pisCofinsValue > 0 && <SnapRow label="PIS/COFINS" value={fmtCurrency(snap.pisCofinsValue)} />}
+                    <SnapRow label="Total impostos" value={fmtCurrency(snap.totalTaxes)} bold />
+                  </div>
+                )}
+
+                {/* Totais */}
+                <div>
+                  <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground mb-2">Resultado Final</p>
+                  <SnapRow label="Total Bruto (com ICMS)" value={fmtCurrency(viewingHistory.totalGross)} bold green />
+                  <SnapRow label="Preço sugerido" value={fmtCurrency(viewingHistory.suggestedPrice)} />
+                  {snap && <>
+                    <SnapRow label="Total Líquido" value={fmtCurrency(snap.totalNet)} />
+                    <SnapRow label="Margem estimada" value={fmtCurrency(snap.profitMargin) + ` (${fmtNumber(snap.profitMarginPercent, 1)}%)`} />
+                  </>}
+                </div>
+
+                {/* Diesel */}
+                {snap && (
+                  <div>
+                    <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground mb-2">Combustível</p>
+                    <SnapRow label="Consumo estimado" value={fmtNumber(snap.dieselLiters, 1) + " L"} />
+                    <SnapRow label="Custo diesel" value={fmtCurrency(snap.dieselCost)} />
+                    <SnapRow label="Média consumo" value={fmtNumber(snap.consumptionKmPerL, 1) + " km/L"} />
+                  </div>
+                )}
+              </div>
+
+              {/* Footer */}
+              <div className="px-5 py-3 border-t border-border shrink-0 flex justify-between items-center gap-3">
+                <button
+                  onClick={() => { deleteHistoryItem(viewingHistory.id); setViewingHistory(null); }}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-red-600 bg-red-50 hover:bg-red-100 transition">
+                  <Trash2 className="w-3.5 h-3.5" />
+                  Excluir do histórico
+                </button>
+                <button
+                  onClick={() => setViewingHistory(null)}
+                  className="px-4 py-1.5 rounded-xl text-xs font-semibold bg-muted hover:bg-muted/80 text-foreground transition">
+                  Fechar
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* ─── MODAL TABELA ICMS ─── */}
       {showIcmsTable && (() => {

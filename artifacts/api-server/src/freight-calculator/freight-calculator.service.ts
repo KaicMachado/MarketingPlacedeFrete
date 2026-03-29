@@ -329,6 +329,7 @@ export class FreightCalculatorService {
         suggestedPrice: freightCalculationsTable.suggestedPrice,
         tollValue: freightCalculationsTable.tollValue,
         createdAt: freightCalculationsTable.createdAt,
+        snapshot: freightCalculationsTable.snapshot,
       })
       .from(freightCalculationsTable)
       .where(eq(freightCalculationsTable.userId, userId))
