@@ -411,6 +411,9 @@ export default function CalculadoraFrete() {
         // Rota simples — alternativas + Overpass
         const rs = await fetchOSRMRoutes(allPoints[0], allPoints[1], form.vehicleType, effectiveAxles);
         setRoutes(rs); setSelectedRoute(0);
+        if (rs[0]?.label?.includes("offline")) {
+          setRouteError("Rota calculada offline — distância estimada por linha reta × fator de estrada");
+        }
         const primary = rs[0];
         if (primary) {
           setBaseDistanceKm(String(Math.round(primary.distanceKm)));

@@ -171,30 +171,85 @@ export function estimateFiscalPosts(ufs: string[]): FiscalPostEstimate {
   };
 }
 
-const OSRM_SERVERS = [
-  "https://router.project-osrm.org",
-  "https://routing.openstreetmap.de/routed-car",
+/**
+ * Decodifica encoded polyline do Valhalla (precisão 6 = 1e-6 graus).
+ * Valhalla difere do Google Maps que usa precisão 5 (1e-5).
+ * Retorna array de [lng, lat] para compatibilidade com o formato GeoJSON.
+ */
+function decodeValhallaPolyline(encoded: string): [number, number][] {
+  const coords: [number, number][] = [];
+  let lat = 0, lng = 0, i = 0;
+  while (i < encoded.length) {
+    let result = 0, shift = 0, b: number;
+    do { b = encoded.charCodeAt(i++) - 63; result |= (b & 0x1f) << shift; shift += 5; } while (b >= 0x20);
+    lat += (result & 1) ? (~result >> 1) : (result >> 1);
+    result = 0; shift = 0;
+    do { b = encoded.charCodeAt(i++) - 63; result |= (b & 0x1f) << shift; shift += 5; } while (b >= 0x20);
+    lng += (result & 1) ? (~result >> 1) : (result >> 1);
+    coords.push([lng / 1e6, lat / 1e6]);
+  }
+  return coords;
+}
+
+/** Distância haversine em km entre dois pontos */
+function haversineKm(from: GeoPoint, to: GeoPoint): number {
+  const R = 6371;
+  const dLat = (to.lat - from.lat) * Math.PI / 180;
+  const dLng = (to.lng - from.lng) * Math.PI / 180;
+  const a = Math.sin(dLat / 2) ** 2 +
+    Math.cos(from.lat * Math.PI / 180) * Math.cos(to.lat * Math.PI / 180) * Math.sin(dLng / 2) ** 2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+/**
+ * Gera uma rota sintética curvada como fallback quando servidores de roteamento falham.
+ * Simula desvios de rodovias com uma curva paramétrica suave.
+ */
+function syntheticRoute(from: GeoPoint, to: GeoPoint, curveFactor = 0.07): [number, number][] {
+  const steps = 40;
+  const pts: [number, number][] = [];
+  const spread = (Math.abs(to.lat - from.lat) + Math.abs(to.lng - from.lng));
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const lat = from.lat + (to.lat - from.lat) * t;
+    const lng = from.lng + (to.lng - from.lng) * t;
+    const bulge = Math.sin(t * Math.PI) * curveFactor * spread;
+    pts.push([lng + bulge * 0.4, lat + bulge]);
+  }
+  return pts;
+}
+
+const VALHALLA_SERVERS = [
+  "https://valhalla1.openstreetmap.de",
+  "https://valhalla2.openstreetmap.de",
 ];
 
-async function fetchWithTimeout(url: string, timeoutMs = 14000): Promise<Response> {
+async function fetchValhalla(serverBase: string, from: GeoPoint, to: GeoPoint): Promise<any> {
+  const body = JSON.stringify({
+    locations: [
+      { lon: from.lng, lat: from.lat },
+      { lon: to.lng, lat: to.lat },
+    ],
+    costing: "auto",
+    directions_options: { units: "km" },
+    alternates: 2,
+  });
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const timer = setTimeout(() => controller.abort(), 16000);
   try {
-    const res = await fetch(url, { signal: controller.signal });
+    const res = await fetch(`${serverBase}/route`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body,
+      signal: controller.signal,
+    });
     clearTimeout(timer);
-    return res;
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return res.json();
   } catch (e) {
     clearTimeout(timer);
     throw e;
   }
-}
-
-async function fetchOSRM(serverBase: string, from: GeoPoint, to: GeoPoint): Promise<any> {
-  const coords = `${from.lng},${from.lat};${to.lng},${to.lat}`;
-  const url = `${serverBase}/route/v1/driving/${coords}?overview=full&geometries=geojson&alternatives=2&steps=false`;
-  const res = await fetchWithTimeout(url, 14000);
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return res.json();
 }
 
 export async function fetchOSRMRoutes(
@@ -203,20 +258,23 @@ export async function fetchOSRMRoutes(
   vehicleType: string = "Truck",
   customAxles?: number
 ): Promise<RouteInfo[]> {
-  let lastError: Error = new Error("Falha ao calcular rota");
-
-  for (const server of OSRM_SERVERS) {
+  for (const server of VALHALLA_SERVERS) {
     try {
-      const data = await fetchOSRM(server, from, to);
-      if (data.code !== "Ok" || !data.routes?.length) {
-        lastError = new Error("Nenhuma rota encontrada para este trajeto");
-        continue;
-      }
+      const data = await fetchValhalla(server, from, to);
+      if (!data.trip) throw new Error("Resposta inválida do servidor de rotas");
 
-      return data.routes.slice(0, 2).map((r: any, idx: number) => {
-        const distKm = Math.round(r.distance / 100) / 10;
-        const durationMin = Math.round(r.duration / 60);
-        const geometry: [number, number][] = r.geometry?.coordinates ?? [];
+      const allTrips: any[] = [
+        data.trip,
+        ...((data.alternates ?? []) as any[]).map((a: any) => a.trip),
+      ];
+
+      return allTrips.slice(0, 3).map((trip: any, idx: number) => {
+        const distKm = Math.round(trip.summary.length * 10) / 10;
+        const durationMin = Math.round(trip.summary.time / 60);
+        const shape: string = trip.legs?.[0]?.shape ?? "";
+        const geometry: [number, number][] = shape
+          ? decodeValhallaPolyline(shape)
+          : syntheticRoute(from, to);
         const states = estimateStatesAlongRoute(geometry, from.uf, to.uf);
         const tolls = estimateTolls(distKm, states, vehicleType, customAxles);
         const fiscalPosts = estimateFiscalPosts(states);
@@ -234,9 +292,28 @@ export async function fetchOSRMRoutes(
         } as RouteInfo;
       });
     } catch (e: any) {
-      lastError = new Error(e.name === "AbortError" ? "Tempo esgotado ao calcular rota (tente novamente)" : (e.message ?? "Erro ao conectar ao servidor de rotas"));
+      console.warn(`[route] Valhalla ${server} falhou:`, e.message);
     }
   }
 
-  throw lastError;
+  // Fallback sintético: calcula distância por haversine × fator de rodovia e exibe aviso
+  const straightKm = haversineKm(from, to);
+  const distKm = Math.round(straightKm * 1.28 * 10) / 10;
+  const durationMin = Math.round((distKm / 70) * 60);
+  const geometry = syntheticRoute(from, to);
+  const states = estimateStatesAlongRoute(geometry, from.uf, to.uf);
+  const tolls = estimateTolls(distKm, states, vehicleType, customAxles);
+  const fiscalPosts = estimateFiscalPosts(states);
+
+  return [{
+    index: 0,
+    distanceKm: distKm,
+    durationMin,
+    geometry,
+    color: ROUTE_COLORS[0],
+    label: "Rota Estimada (offline)",
+    tolls,
+    fiscalPosts,
+    states,
+  }];
 }
