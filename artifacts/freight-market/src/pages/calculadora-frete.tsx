@@ -6,6 +6,7 @@ import { getAlertsForRoute, VEHICLE_AXLES } from "@/lib/route-alerts";
 import type { CityResult } from "@/components/city-autocomplete";
 import { ErrorBoundary } from "@/components/ui/error-boundary";
 import { useAuth } from "@/contexts/auth-context";
+import type { ProposalData } from "@/pages/proposta";
 import {
   Calculator, Truck, Package, Navigation, DollarSign, ShieldCheck,
   AlertTriangle, CheckCircle2, TrendingUp, ChevronDown, ChevronUp,
@@ -13,8 +14,10 @@ import {
   Route, Building2, Car, Clock, AlertCircle, Shield, Fuel, Scale,
   MapPin, ArrowRight, ArrowLeftRight, Plus, Trash2,
   Database, Wifi, WifiOff, ChevronRight, ExternalLink,
-  BookmarkPlus, BookmarkCheck, History, X, Eye,
+  BookmarkPlus, BookmarkCheck, History, X, Eye, Send,
 } from "lucide-react";
+
+const PROPOSAL_KEY = "freteras_proposta";
 
 const CityAutocomplete = lazy(() => import("@/components/city-autocomplete"));
 const RouteMap = lazy(() => import("@/components/route-map"));
@@ -283,7 +286,7 @@ interface HistoryItem {
 
 // ─── Component ───────────────────────────────────────────────────────────────
 export default function CalculadoraFrete() {
-  const { token } = useAuth();
+  const { token, user } = useAuth();
   const [form, setForm] = useState(DEFAULT_FORM);
   const [originGeo, setOriginGeo] = useState<GeoPoint | null>(null);
   const [destGeo, setDestGeo] = useState<GeoPoint | null>(null);
@@ -370,6 +373,70 @@ export default function CalculadoraFrete() {
     setForm(p => ({ ...p, destinationLabel: city.label }));
     resetRouteState();
   }, []);
+
+  const openProposal = useCallback((src: "result" | "history", historyItem?: HistoryItem) => {
+    let payload: ProposalData;
+    if (src === "history" && historyItem) {
+      const snap = historyItem.snapshot?.result as (CalcResult & Record<string, unknown>) | undefined;
+      payload = {
+        origin: historyItem.origin,
+        destination: historyItem.destination,
+        distanceKm: historyItem.distanceKm,
+        vehicleType: historyItem.vehicleType,
+        cargoType: historyItem.cargoType,
+        weightKg: historyItem.weightKg,
+        totalGross: historyItem.totalGross,
+        suggestedPrice: historyItem.suggestedPrice,
+        anttMinimum: historyItem.anttMinimum,
+        anttCostPerKm: snap?.anttCostPerKm,
+        anttFaixa: snap?.anttFaixa,
+        tollValue: historyItem.tollValue,
+        dieselCost: snap?.dieselCost,
+        totalAdditional: snap?.totalAdditional,
+        totalTaxes: snap?.totalTaxes,
+        icmsRate: snap?.icmsRate,
+        icmsValue: snap?.icmsValue,
+        profitMarginPercent: snap?.profitMarginPercent,
+        label: historyItem.label ?? undefined,
+        createdAt: historyItem.createdAt,
+        carrierName: user?.name ?? "",
+        carrierEmail: user?.email ?? "",
+        carrierPhone: user?.phone ?? "",
+        carrierCnpj: user?.cnpj ?? "",
+        carrierLogoUrl: user?.logoUrl ?? "",
+        carrierAddress: user?.address ?? "",
+      };
+    } else if (src === "result" && result) {
+      payload = {
+        origin: form.originLabel || "Origem",
+        destination: form.destinationLabel || "Destino",
+        distanceKm: parseFloat(form.distanceKm) || 0,
+        vehicleType: form.vehicleType,
+        cargoType: form.cargoType,
+        weightKg: parseFloat(form.weightKg) || 0,
+        totalGross: result.totalGross,
+        suggestedPrice: result.suggestedPrice,
+        anttMinimum: result.anttMinimum,
+        anttCostPerKm: result.anttCostPerKm,
+        anttFaixa: result.anttFaixa,
+        tollValue: parseFloat(form.tollValue) || 0,
+        dieselCost: result.dieselCost,
+        totalAdditional: result.totalAdditional,
+        totalTaxes: result.totalTaxes,
+        icmsRate: result.icmsRate,
+        icmsValue: result.icmsValue,
+        profitMarginPercent: result.profitMarginPercent,
+        carrierName: user?.name ?? "",
+        carrierEmail: user?.email ?? "",
+        carrierPhone: user?.phone ?? "",
+        carrierCnpj: user?.cnpj ?? "",
+        carrierLogoUrl: user?.logoUrl ?? "",
+        carrierAddress: user?.address ?? "",
+      };
+    } else return;
+    localStorage.setItem(PROPOSAL_KEY, JSON.stringify(payload));
+    window.open("/proposta", "_blank");
+  }, [result, form, user]);
 
   const addStop = useCallback(() => {
     setExtraStops(s => [...s, { id: crypto.randomUUID(), label: "", geo: null }]);
@@ -1467,6 +1534,15 @@ export default function CalculadoraFrete() {
                   <span className="text-xs text-muted-foreground">Faça login para salvar seus cálculos</span>
                 </div>
               )}
+
+              {/* Botão Criar Proposta */}
+              <button
+                onClick={() => openProposal("result")}
+                className="w-full flex items-center justify-center gap-2 bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-700 hover:to-blue-700 text-white rounded-2xl px-4 py-3.5 font-bold text-sm transition shadow-md shadow-blue-200 group"
+              >
+                <Send className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
+                Criar Proposta Comercial
+              </button>
             </div>
           )}
         </div>
@@ -1509,6 +1585,12 @@ export default function CalculadoraFrete() {
                         className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-semibold bg-primary/10 hover:bg-primary/20 text-primary transition">
                         <Eye className="w-3 h-3" />
                         Abrir
+                      </button>
+                      <button
+                        onClick={() => openProposal("history", h)}
+                        className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-semibold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 transition">
+                        <Send className="w-3 h-3" />
+                        Proposta
                       </button>
                       <button
                         onClick={() => deleteHistoryItem(h.id)}
@@ -1641,18 +1723,26 @@ export default function CalculadoraFrete() {
               </div>
 
               {/* Footer */}
-              <div className="px-5 py-3 border-t border-border shrink-0 flex justify-between items-center gap-3">
+              <div className="px-5 py-3 border-t border-border shrink-0 flex flex-wrap justify-between items-center gap-2">
                 <button
                   onClick={() => { deleteHistoryItem(viewingHistory.id); setViewingHistory(null); }}
                   className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-red-600 bg-red-50 hover:bg-red-100 transition">
                   <Trash2 className="w-3.5 h-3.5" />
-                  Excluir do histórico
+                  Excluir
                 </button>
-                <button
-                  onClick={() => setViewingHistory(null)}
-                  className="px-4 py-1.5 rounded-xl text-xs font-semibold bg-muted hover:bg-muted/80 text-foreground transition">
-                  Fechar
-                </button>
+                <div className="flex items-center gap-2 ml-auto">
+                  <button
+                    onClick={() => openProposal("history", viewingHistory)}
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 transition shadow-sm">
+                    <Send className="w-3.5 h-3.5" />
+                    Criar Proposta
+                  </button>
+                  <button
+                    onClick={() => setViewingHistory(null)}
+                    className="px-4 py-1.5 rounded-xl text-xs font-semibold bg-muted hover:bg-muted/80 text-foreground transition">
+                    Fechar
+                  </button>
+                </div>
               </div>
             </div>
           </div>
