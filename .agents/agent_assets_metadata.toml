@@ -1,0 +1,8 @@
+uploads = []
+generated = []
+
+[[outputs]]
+id = "RS2UYYgDaAZm4X70nwGEf"
+uri = "file://calculadora-frete-clone.tar.gz"
+type = "unspecified"
+title = "Código-fonte completo — Calculadora de Frete"
