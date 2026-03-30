@@ -399,13 +399,13 @@ export default function CalculadoraFrete() {
     if (!originGeo || !destGeo) { setRouteError("Selecione origem e destino"); return; }
     const unfilledIdx = extraStops.findIndex(s => !s.geo);
     if (unfilledIdx >= 0) {
-      setRouteError(`Preencha o ponto ${STOP_LETTERS[2 + unfilledIdx]} ou remova-o antes de calcular`);
+      setRouteError(`Preencha o ponto ${STOP_LETTERS[1 + unfilledIdx]} ou remova-o antes de calcular`);
       return;
     }
     setLoadingRoute(true); setRouteError(null); setRoutes([]); setRealTolls({}); setLegResults([]);
 
     try {
-      const allPoints = [originGeo, destGeo, ...extraStops.map(s => s.geo!)];
+      const allPoints = [originGeo, ...extraStops.map(s => s.geo!), destGeo];
 
       if (allPoints.length === 2) {
         // Rota simples — alternativas + Overpass
@@ -988,58 +988,64 @@ export default function CalculadoraFrete() {
                   </div>
                 </div>
 
-                {/* Leg A→B */}
+                {/* Leg A→próximo ponto */}
                 {legResults[0] && <LegInfoBar leg={legResults[0]} />}
 
-                {/* B — Destino principal */}
-                <div className="flex items-start gap-3">
-                  <div className="flex flex-col items-center">
-                    <div className="w-7 h-7 rounded-full flex items-center justify-center text-white text-xs font-bold shrink-0 mt-6 shadow"
-                      style={{ background: STOP_COLORS[1] }}>B</div>
-                    {extraStops.length > 0 && <div className="w-0.5 flex-1 bg-border mt-1 min-h-[8px]" />}
-                  </div>
-                  <div className="flex-1 pb-1">
-                    <CityAutocomplete
-                      label={isMultiStop ? "Destino 1 (Ponto B) *" : "Cidade de Destino *"}
-                      placeholder="Ex: Curitiba, PR"
-                      value={form.destinationLabel} onSelect={handleDestSelect}
-                      onClear={() => { setDestGeo(null); setForm(p => ({ ...p, destinationLabel: "" })); resetRouteState(); }} />
-                  </div>
-                </div>
-
-                {/* Paradas extras C, D, E… */}
+                {/* Paradas intermediárias B, C, D… (entre origem e destino) */}
                 {extraStops.map((stop, idx) => {
-                  const letter = STOP_LETTERS[2 + idx];
-                  const color = STOP_COLORS[Math.min(2 + idx, STOP_COLORS.length - 1)];
-                  const isLast = idx === extraStops.length - 1;
+                  const letter = STOP_LETTERS[1 + idx];
+                  const color = STOP_COLORS[Math.min(1 + idx, STOP_COLORS.length - 1)];
                   return (
                     <div key={stop.id}>
-                      {legResults[idx + 1] && <LegInfoBar leg={legResults[idx + 1]} />}
                       <div className="flex items-start gap-3">
                         <div className="flex flex-col items-center">
                           <div className="w-7 h-7 rounded-full flex items-center justify-center text-white text-xs font-bold shrink-0 mt-6 shadow"
                             style={{ background: color }}>{letter}</div>
-                          {!isLast && <div className="w-0.5 flex-1 bg-border mt-1 min-h-[8px]" />}
+                          <div className="w-0.5 flex-1 bg-border mt-1 min-h-[8px]" />
                         </div>
                         <div className="flex-1 pb-1 flex gap-2 items-end">
                           <div className="flex-1">
                             <CityAutocomplete
-                              label={`Ponto ${letter} *`}
+                              label={`Parada ${letter} *`}
                               placeholder="Ex: Florianópolis, SC"
                               value={stop.label}
                               onSelect={(city) => updateStopGeo(stop.id, city)}
                               onClear={() => clearStopGeo(stop.id)} />
                           </div>
                           <button type="button" onClick={() => removeStop(stop.id)}
-                            title={`Remover ponto ${letter}`}
+                            title={`Remover parada ${letter}`}
                             className="mb-0.5 w-9 h-10 flex items-center justify-center rounded-xl border border-red-200 text-red-400 hover:bg-red-50 hover:text-red-600 hover:border-red-300 transition shrink-0">
                             <Trash2 className="w-4 h-4" />
                           </button>
                         </div>
                       </div>
+                      {/* Leg deste ponto até o próximo */}
+                      {legResults[idx + 1] && <LegInfoBar leg={legResults[idx + 1]} />}
                     </div>
                   );
                 })}
+
+                {/* Destino final — sempre por último, letra dinâmica */}
+                {(() => {
+                  const destIdx = 1 + extraStops.length;
+                  const destLetter = STOP_LETTERS[Math.min(destIdx, STOP_LETTERS.length - 1)];
+                  const destColor = STOP_COLORS[Math.min(destIdx, STOP_COLORS.length - 1)];
+                  return (
+                    <div className="flex items-start gap-3">
+                      <div className="flex flex-col items-center">
+                        <div className="w-7 h-7 rounded-full flex items-center justify-center text-white text-xs font-bold shrink-0 mt-6 shadow"
+                          style={{ background: destColor }}>{destLetter}</div>
+                      </div>
+                      <div className="flex-1 pb-1">
+                        <CityAutocomplete
+                          label="Cidade de Destino *"
+                          placeholder="Ex: Curitiba, PR"
+                          value={form.destinationLabel} onSelect={handleDestSelect}
+                          onClear={() => { setDestGeo(null); setForm(p => ({ ...p, destinationLabel: "" })); resetRouteState(); }} />
+                      </div>
+                    </div>
+                  );
+                })()}
               </div>
 
               {/* Botão adicionar parada */}
