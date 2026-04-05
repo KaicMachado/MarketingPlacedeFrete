@@ -1242,7 +1242,7 @@ export default function CalculadoraFrete() {
 
               {/* Map — somente para rota simples */}
               {!isMultiStop && routes.length > 0 && (
-                <div className="h-72 rounded-2xl overflow-hidden border border-border shadow-sm">
+                <div className="h-72 rounded-2xl overflow-hidden border border-border shadow-sm isolate">
                   <ErrorBoundary fallback={
                     <div className="w-full h-full bg-amber-50 flex flex-col items-center justify-center gap-2 text-amber-700">
                       <AlertTriangle className="w-6 h-6" />
