@@ -102,6 +102,8 @@ const cargoSchema = z.object({
   isTrackable: z.boolean().optional(),
   freightNegotiable: z.boolean().optional(),
   value: z.coerce.number().optional(),
+  cargoValue: z.coerce.number().min(0).optional(),
+  suggestedFreightValue: z.coerce.number().min(0).optional(),
   pickupDate: z.string().optional(),
   deliveryDate: z.string().optional(),
   description: z.string().optional(),
@@ -462,7 +464,7 @@ export default function CreateCargo() {
             <div className="w-10 h-10 rounded-lg bg-indigo-100 flex items-center justify-center">
               <DollarSign className="w-5 h-5 text-indigo-600" />
             </div>
-            <h2 className="text-xl font-display font-bold text-foreground">Extrato Financeiro</h2>
+            <h2 className="text-xl font-display font-bold text-foreground">Financeiro</h2>
           </div>
           <CardContent className="p-6 sm:p-8 space-y-6">
 
@@ -522,6 +524,57 @@ export default function CreateCargo() {
                   </div>
                 </div>
               )}
+            </div>
+
+            {/* Valor da Carga + Valor Sugerido do Frete */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+              <div>
+                <label className="block text-sm font-bold text-foreground mb-2 flex items-center gap-2">
+                  <DollarSign className="w-4 h-4 text-emerald-500" />
+                  Valor da Carga (Opcional)
+                </label>
+                <p className="text-xs text-muted-foreground mb-2">Valor declarado das mercadorias transportadas</p>
+                <div className="relative">
+                  <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
+                    <span className="text-slate-500 font-bold text-sm">R$</span>
+                  </div>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    {...form.register("cargoValue")}
+                    className="w-full pl-12 pr-4 py-4 rounded-xl border border-input focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all bg-slate-50 focus:bg-white text-base font-semibold"
+                    placeholder="0,00"
+                  />
+                </div>
+                {form.formState.errors.cargoValue && (
+                  <p className="text-destructive text-sm mt-1 font-medium">{form.formState.errors.cargoValue.message}</p>
+                )}
+              </div>
+
+              <div>
+                <label className="block text-sm font-bold text-foreground mb-2 flex items-center gap-2">
+                  <DollarSign className="w-4 h-4 text-blue-500" />
+                  Valor Sugerido do Frete (Opcional)
+                </label>
+                <p className="text-xs text-muted-foreground mb-2">Referência baseada em cálculo ou tabela ANTT</p>
+                <div className="relative">
+                  <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
+                    <span className="text-slate-500 font-bold text-sm">R$</span>
+                  </div>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    {...form.register("suggestedFreightValue")}
+                    className="w-full pl-12 pr-4 py-4 rounded-xl border border-input focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all bg-slate-50 focus:bg-white text-base font-semibold"
+                    placeholder="0,00"
+                  />
+                </div>
+                {form.formState.errors.suggestedFreightValue && (
+                  <p className="text-destructive text-sm mt-1 font-medium">{form.formState.errors.suggestedFreightValue.message}</p>
+                )}
+              </div>
             </div>
 
             {/* Descrição */}

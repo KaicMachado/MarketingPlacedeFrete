@@ -16,6 +16,8 @@ interface CreateCargoDto {
   destination: string;
   weight: number;
   value: number;
+  cargoValue?: number;
+  suggestedFreightValue?: number;
   vehicleType?: string;
   bodyType?: string;
   isUrgent?: boolean;
@@ -46,6 +48,8 @@ export class CargosService {
       destination: dto.destination.trim(),
       weight: Number(dto.weight),
       value: Number(dto.value),
+      cargoValue: dto.cargoValue ? Number(dto.cargoValue) : null,
+      suggestedFreightValue: dto.suggestedFreightValue ? Number(dto.suggestedFreightValue) : null,
       vehicleType: dto.vehicleType ?? null,
       bodyType: dto.bodyType ?? null,
       isUrgent: dto.isUrgent ? 1 : 0,

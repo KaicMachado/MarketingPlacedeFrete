@@ -18,6 +18,8 @@ export const cargosTable = pgTable("cargos", {
   isUrgent: integer("is_urgent").notNull().default(0),
   isTrackable: integer("is_trackable").notNull().default(0),
   freightNegotiable: integer("freight_negotiable").notNull().default(0),
+  cargoValue: real("cargo_value"),
+  suggestedFreightValue: real("suggested_freight_value"),
   pickupDate: text("pickup_date"),
   deliveryDate: text("delivery_date"),
   status: cargoStatusEnum("status").notNull().default("open"),
