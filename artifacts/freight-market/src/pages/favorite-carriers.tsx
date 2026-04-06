@@ -4,7 +4,7 @@ import { useAuth } from "@/contexts/auth-context";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
-import { Loader2, Heart, Star, Phone, MapPin, Truck, PackageCheck, Building2, StarHalf } from "lucide-react";
+import { Loader2, Heart, Star, Phone, MapPin, Truck, PackageCheck, Building2, StarHalf, Bell, Zap, Shield } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 interface Carrier {
@@ -184,8 +184,10 @@ export default function FavoriteCarriers() {
         c.transportadoraId === carrier.transportadoraId ? { ...c, isFavorited: favorited } : c
       ));
       toast({
-        title: favorited ? "Adicionado aos favoritos" : "Removido dos favoritos",
-        description: carrier.company ?? carrier.name,
+        title: favorited ? "✅ Adicionada aos favoritos!" : "Removido dos favoritos",
+        description: favorited
+          ? `${carrier.company ?? carrier.name} será notificada automaticamente quando você publicar novas cargas.`
+          : carrier.company ?? carrier.name,
       });
     } catch {
       toast({ title: "Erro ao atualizar favorito", variant: "destructive" });
@@ -197,7 +199,32 @@ export default function FavoriteCarriers() {
       {/* Header */}
       <div>
         <h1 className="text-3xl sm:text-4xl font-display font-bold text-foreground">Transportadores Favoritos</h1>
-        <p className="text-muted-foreground mt-1">Histórico de transportadoras que concluíram fretes com você.</p>
+        <p className="text-muted-foreground mt-1">Parceiras que já concluíram fretes com você — favorite para notificá-las automaticamente.</p>
+      </div>
+
+      {/* Banner de vantagem */}
+      <div className="rounded-2xl bg-gradient-to-r from-indigo-600 to-blue-600 p-5 text-white shadow-lg shadow-blue-200">
+        <div className="flex items-start gap-4">
+          <div className="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
+            <Bell className="w-5 h-5" />
+          </div>
+          <div className="flex-1 min-w-0">
+            <p className="font-bold text-base mb-1">Como funciona a Vantagem das Favoritas</p>
+            <p className="text-sm text-blue-100 leading-relaxed">
+              Ao favoritar uma transportadora com o ❤️, ela recebe uma <strong className="text-white">notificação automática em primeira mão</strong> toda vez que você publicar uma nova carga — antes de qualquer pesquisa no marketplace. Isso dá a ela a oportunidade de fechar o acordo antes das concorrentes.
+            </p>
+            <div className="flex flex-wrap gap-3 mt-3">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-blue-100">
+                <Zap className="w-3.5 h-3.5 text-yellow-300" />
+                Notificação imediata ao publicar carga
+              </div>
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-blue-100">
+                <Shield className="w-3.5 h-3.5 text-green-300" />
+                Apenas transportadoras com fretes concluídos
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
 
       {/* Tabs */}
@@ -270,18 +297,27 @@ export default function FavoriteCarriers() {
                         )}
                       </div>
 
-                      {/* Favorite button */}
-                      <button
-                        onClick={() => toggleFavorite(carrier)}
-                        className={cn(
-                          "shrink-0 w-9 h-9 rounded-xl border-2 flex items-center justify-center transition-all",
-                          carrier.isFavorited
-                            ? "border-red-300 bg-red-50 text-red-500 hover:bg-red-100"
-                            : "border-slate-200 bg-white text-slate-300 hover:border-red-200 hover:text-red-400"
+                      {/* Favorite button + badge */}
+                      <div className="flex items-center gap-2 shrink-0">
+                        {carrier.isFavorited && (
+                          <span className="flex items-center gap-1 text-[10px] font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 px-2 py-0.5 rounded-full">
+                            <Bell className="w-2.5 h-2.5" />
+                            Notificação ativa
+                          </span>
                         )}
-                      >
-                        <Heart className={cn("w-4.5 h-4.5", carrier.isFavorited ? "fill-red-500" : "")} />
-                      </button>
+                        <button
+                          onClick={() => toggleFavorite(carrier)}
+                          title={carrier.isFavorited ? "Remover dos favoritos" : "Favoritar — ela será notificada nas próximas cargas"}
+                          className={cn(
+                            "w-9 h-9 rounded-xl border-2 flex items-center justify-center transition-all",
+                            carrier.isFavorited
+                              ? "border-red-300 bg-red-50 text-red-500 hover:bg-red-100"
+                              : "border-slate-200 bg-white text-slate-300 hover:border-red-200 hover:text-red-400"
+                          )}
+                        >
+                          <Heart className={cn("w-4 h-4", carrier.isFavorited ? "fill-red-500" : "")} />
+                        </button>
+                      </div>
                     </div>
 
                     {/* Meta info */}

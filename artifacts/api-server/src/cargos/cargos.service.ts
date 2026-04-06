@@ -3,11 +3,13 @@ import {
   NotFoundException,
   BadRequestException,
   ForbiddenException,
+  Inject,
 } from '@nestjs/common';
 import { db } from '@workspace/db';
-import { cargosTable, proposalsTable, usersTable } from '@workspace/db/schema';
+import { cargosTable, proposalsTable, usersTable, favoriteCarriersTable } from '@workspace/db/schema';
 import { eq, desc, or, ilike, and, ne } from 'drizzle-orm';
 import { randomUUID } from 'crypto';
+import { NotificationsService } from '../notifications/notifications.service.js';
 
 interface CreateCargoDto {
   title: string;
@@ -30,6 +32,8 @@ interface CreateCargoDto {
 
 @Injectable()
 export class CargosService {
+  constructor(@Inject(NotificationsService) private notificationsService: NotificationsService) {}
+
   async createCargo(dto: CreateCargoDto, userId: string) {
     if (!dto.title || !dto.origin || !dto.destination || dto.weight == null) {
       throw new BadRequestException('Campos obrigatórios: title, origin, destination, weight');
@@ -61,6 +65,29 @@ export class CargosService {
       status: 'open',
       proposalCount: 0,
     }).returning();
+
+    // Notificar transportadoras favoritas do embarcador sobre a nova carga
+    if (cargo) {
+      try {
+        const favorites = await db
+          .select({ transportadoraId: favoriteCarriersTable.transportadoraId })
+          .from(favoriteCarriersTable)
+          .where(eq(favoriteCarriersTable.embarcadorId, userId));
+
+        const shipperName = user?.name ?? 'Um embarcador';
+        const urgentTag = dto.isUrgent ? '🚨 URGENTE — ' : '';
+        const message = `${urgentTag}🚛 Nova carga disponível do seu parceiro ${shipperName}: "${cargo.title}" — ${cargo.origin} → ${cargo.destination}. Você é transportadora favorita e recebeu em primeira mão!`;
+        const link = `/cargos`;
+
+        await Promise.all(
+          favorites.map(f =>
+            this.notificationsService.create(f.transportadoraId, message, 'favorite_cargo', link)
+          )
+        );
+      } catch {
+        // Notificação é best-effort — não falha a criação do cargo
+      }
+    }
 
     return cargo;
   }
