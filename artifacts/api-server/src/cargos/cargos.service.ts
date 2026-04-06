@@ -31,8 +31,8 @@ interface CreateCargoDto {
 @Injectable()
 export class CargosService {
   async createCargo(dto: CreateCargoDto, userId: string) {
-    if (!dto.title || !dto.origin || !dto.destination || dto.weight == null || dto.value == null) {
-      throw new BadRequestException('Campos obrigatórios: title, origin, destination, weight, value');
+    if (!dto.title || !dto.origin || !dto.destination || dto.weight == null) {
+      throw new BadRequestException('Campos obrigatórios: title, origin, destination, weight');
     }
 
     const [user] = await db.select({ name: usersTable.name })

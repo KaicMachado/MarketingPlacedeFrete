@@ -100,8 +100,6 @@ const cargoSchema = z.object({
   bodyType: z.string().optional(),
   isUrgent: z.boolean().optional(),
   isTrackable: z.boolean().optional(),
-  freightNegotiable: z.boolean().optional(),
-  value: z.coerce.number().optional(),
   cargoValue: z.coerce.number().min(0).optional(),
   suggestedFreightValue: z.coerce.number().min(0).optional(),
   pickupDate: z.string().optional(),
@@ -174,7 +172,6 @@ export default function CreateCargo() {
   const form = useForm<CargoForm>({ resolver: zodResolver(cargoSchema) });
   const watchUrgent        = form.watch("isUrgent");
   const watchTrackable     = form.watch("isTrackable");
-  const watchNegotiable    = form.watch("freightNegotiable");
   const watchVehicle       = form.watch("vehicleType");
   const watchBodyType      = form.watch("bodyType");
   const watchOrigin        = form.watch("origin") ?? "";
@@ -207,10 +204,6 @@ export default function CreateCargo() {
   };
 
   const onSubmit = async (data: CargoForm) => {
-    if (!watchNegotiable && (!data.value || data.value < 1)) {
-      form.setError("value", { message: "Informe o valor ou marque Frete a Combinar" });
-      return;
-    }
     setIsPending(true);
     try {
       let imageUrl: string | null = null;
@@ -221,7 +214,8 @@ export default function CreateCargo() {
         headers: { "Content-Type": "application/json", ...getAuthOptions(token).headers },
         body: JSON.stringify({
           ...data,
-          value: watchNegotiable ? 0 : Number(data.value ?? 0),
+          value: 0,
+          freightNegotiable: true,
           imageUrl,
         }),
       });
@@ -467,64 +461,6 @@ export default function CreateCargo() {
             <h2 className="text-xl font-display font-bold text-foreground">Financeiro</h2>
           </div>
           <CardContent className="p-6 sm:p-8 space-y-6">
-
-            {/* Toggle: valor fixo ou a combinar */}
-            <div>
-              <label className="block text-sm font-bold text-foreground mb-3">Tipo de Frete</label>
-              <div className="flex gap-3 mb-5">
-                <button
-                  type="button"
-                  onClick={() => form.setValue("freightNegotiable", false)}
-                  className={cn(
-                    "flex-1 px-4 py-3 rounded-xl border-2 text-sm font-bold transition-all",
-                    !watchNegotiable
-                      ? "border-primary bg-primary/5 text-primary"
-                      : "border-slate-200 bg-white text-slate-500 hover:border-slate-300"
-                  )}
-                >
-                  💰 Valor do Frete
-                </button>
-                <button
-                  type="button"
-                  onClick={() => form.setValue("freightNegotiable", true)}
-                  className={cn(
-                    "flex-1 px-4 py-3 rounded-xl border-2 text-sm font-bold transition-all",
-                    watchNegotiable
-                      ? "border-emerald-500 bg-emerald-50 text-emerald-700"
-                      : "border-slate-200 bg-white text-slate-500 hover:border-slate-300"
-                  )}
-                >
-                  🤝 Frete a Combinar
-                </button>
-              </div>
-
-              {!watchNegotiable ? (
-                <div>
-                  <label className="block text-sm font-semibold text-slate-500 mb-2">Valor em R$</label>
-                  <div className="relative max-w-md">
-                    <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
-                      <span className="text-slate-500 font-bold">R$</span>
-                    </div>
-                    <input
-                      type="number"
-                      step="0.01"
-                      {...form.register("value")}
-                      className="w-full pl-12 pr-5 py-4 rounded-xl border border-input focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all bg-slate-50 focus:bg-white text-xl font-bold"
-                      placeholder="0,00"
-                    />
-                  </div>
-                  {form.formState.errors.value && <p className="text-destructive text-sm mt-2 font-medium">{form.formState.errors.value.message}</p>}
-                </div>
-              ) : (
-                <div className="flex items-center gap-3 px-5 py-4 rounded-xl bg-emerald-50 border border-emerald-200 max-w-md">
-                  <span className="text-2xl">🤝</span>
-                  <div>
-                    <p className="font-bold text-emerald-700">Frete a Combinar</p>
-                    <p className="text-xs text-emerald-600">Os transportadores vão enviar propostas com seus valores.</p>
-                  </div>
-                </div>
-              )}
-            </div>
 
             {/* Valor da Carga + Valor Sugerido do Frete */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
