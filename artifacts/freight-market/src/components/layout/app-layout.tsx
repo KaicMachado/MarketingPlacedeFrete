@@ -111,8 +111,8 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
     { label: "Carteira", href: "/transactions", icon: Wallet, roles: ["embarcador", "transportadora", "motorista"] },
     { label: "Score de Confiança", href: "/trust-score", icon: ShieldCheck, roles: ["embarcador", "transportadora", "motorista"], description: "Sua reputação na plataforma" },
 
-    // Embarcador exclusivo
-    { label: "Acessos", href: "/acessos", icon: KeyRound, roles: ["embarcador"], description: "Logins de colaboradores" },
+    // Embarcador e Transportadora
+    { label: "Acessos de Funcionários", href: "/acessos", icon: KeyRound, roles: ["embarcador", "transportadora"], description: "Logins e permissões de funcionários" },
     { label: "Faturas", href: "/faturas", icon: Receipt, roles: ["embarcador"], description: "Plano e histórico de pagamentos" },
 
     { label: "Meu Perfil", href: "/profile", icon: UserCircle, roles: ["embarcador", "transportadora", "motorista"] },
