@@ -16,6 +16,7 @@ import { FavoriteCarriersModule } from './favorite-carriers/favorite-carriers.mo
 import { CollaboratorsModule } from './collaborators/collaborators.module.js';
 import { FreightCalculatorModule } from './freight-calculator/freight-calculator.module.js';
 import { CitiesModule } from './cities/cities.module.js';
+import { ReturnFreightModule } from './return-freight/return-freight.module.js';
 
 @Module({
   imports: [
@@ -23,7 +24,7 @@ import { CitiesModule } from './cities/cities.module.js';
     MessagesModule, AssignmentsModule, HealthModule, FreightAnnouncementsModule,
     RatingsModule, NotificationsModule, TransactionsModule, FavoritesModule,
     FavoriteCarriersModule, CollaboratorsModule, FreightCalculatorModule,
-    CitiesModule,
+    CitiesModule, ReturnFreightModule,
   ],
 })
 export class AppModule {}

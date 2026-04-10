@@ -10,6 +10,7 @@ import { cargosTable, proposalsTable, usersTable, favoriteCarriersTable } from '
 import { eq, desc, or, ilike, and, ne } from 'drizzle-orm';
 import { randomUUID } from 'crypto';
 import { NotificationsService } from '../notifications/notifications.service.js';
+import { ReturnFreightService } from '../return-freight/return-freight.service.js';
 
 interface CreateCargoDto {
   title: string;
@@ -32,7 +33,10 @@ interface CreateCargoDto {
 
 @Injectable()
 export class CargosService {
-  constructor(@Inject(NotificationsService) private notificationsService: NotificationsService) {}
+  constructor(
+    @Inject(NotificationsService) private notificationsService: NotificationsService,
+    @Inject(ReturnFreightService) private returnFreightService: ReturnFreightService,
+  ) {}
 
   async createCargo(dto: CreateCargoDto, userId: string) {
     if (!dto.title || !dto.origin || !dto.destination || dto.weight == null) {
@@ -87,6 +91,9 @@ export class CargosService {
       } catch {
         // Notificação é best-effort — não falha a criação do cargo
       }
+
+      // Notificar transportadoras com frete retorno compatível
+      await this.returnFreightService.notifyCarriersForNewCargo(cargo).catch(() => {});
     }
 
     return cargo;

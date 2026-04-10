@@ -12,3 +12,4 @@ export * from "./favorite-carriers";
 export * from "./stored-notifications";
 export * from "./collaborators";
 export * from "./freight-calculations";
+export * from "./carrier-routes";

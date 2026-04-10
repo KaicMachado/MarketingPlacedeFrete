@@ -28,6 +28,7 @@ import Acessos from "@/pages/acessos";
 import Faturas from "@/pages/faturas";
 import CalculadoraFrete from "@/pages/calculadora-frete";
 import Proposta from "@/pages/proposta";
+import FreteRetorno from "@/pages/frete-retorno";
 import NotFound from "@/pages/not-found";
 
 const queryClient = new QueryClient({
@@ -86,6 +87,7 @@ function Router() {
       <Route path="/faturas"><ProtectedRoute component={Faturas} /></Route>
       <Route path="/calculadora-frete"><ProtectedRoute component={CalculadoraFrete} /></Route>
       <Route path="/proposta"><ProtectedRoute component={Proposta} /></Route>
+      <Route path="/frete-retorno"><ProtectedRoute component={FreteRetorno} /></Route>
 
       <Route><ProtectedRoute component={NotFound} /></Route>
     </Switch>

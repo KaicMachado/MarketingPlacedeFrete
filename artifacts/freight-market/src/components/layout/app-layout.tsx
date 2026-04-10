@@ -22,6 +22,7 @@ import {
   KeyRound,
   Receipt,
   Calculator,
+  ArrowLeftRight,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn, getAuthOptions } from "@/lib/utils";
@@ -110,6 +111,13 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
     { label: "Favoritos", href: "/my-favorites", icon: Heart, roles: ["transportadora", "motorista"] },
     { label: "Carteira", href: "/transactions", icon: Wallet, roles: ["embarcador", "transportadora", "motorista"] },
     { label: "Score de Confiança", href: "/trust-score", icon: ShieldCheck, roles: ["embarcador", "transportadora", "motorista"], description: "Sua reputação na plataforma" },
+
+    // Frete Retorno (transportadora + embarcador)
+    {
+      label: "Frete Retorno", href: "/frete-retorno", icon: ArrowLeftRight,
+      roles: ["embarcador", "transportadora", "motorista"],
+      description: "Otimize sua frota — nunca volte vazio",
+    },
 
     // Embarcador e Transportadora
     { label: "Acessos de Funcionários", href: "/acessos", icon: KeyRound, roles: ["embarcador", "transportadora"], description: "Logins e permissões de funcionários" },
