@@ -147,6 +147,9 @@ interface DForm {
   // Operação
   kmPorDia: string;
   diasUteismes: string;
+  // Proposta Diária + Km (modo fixo-variável)
+  diariaProposta: string;   // R$/dia (componente fixo cobrado)
+  kmProposto: string;       // R$/km (componente variável cobrado)
   // Seguro da Carga
   valorCargaMes: string;       // valor total das mercadorias transportadas/mês
   applyGris: boolean;
@@ -191,6 +194,8 @@ const DEFAULT: DForm = {
   entregasPorDia: "10",
   kmPorDia: "80",
   diasUteismes: "22",
+  diariaProposta: "",
+  kmProposto: "",
   valorCargaMes: "",
   applyGris: false,
   grisPercent: "0.30",
@@ -285,6 +290,21 @@ export default function CalculadoraDistribuicao() {
     const litrosMes  = kmMes > 0 ? kmMes / consumo : 0;
     const dieselMes  = litrosMes * n(f.dieselPreco);
 
+    // ── Proposta Fixo-Variável (Diária + Km) ──
+    const diariaProp   = n(f.diariaProposta);
+    const kmProp       = n(f.kmProposto);
+    const hasProposta  = diariaProp > 0 || kmProp > 0;
+    const recDiaria    = diariaProp * diasMes;          // receita componente fixo
+    const recKm        = kmProp    * kmMes;             // receita componente variável
+    const receitaTotalProp = recDiaria + recKm;
+    // Aplica impostos sobre a receita proposta (mesma alíquota configurada)
+    const impostosProp = receitaTotalProp * (icmsRate + issRate + pisCofRate);
+    const receitaLiqProp = receitaTotalProp - impostosProp;
+    const lucroProp    = receitaLiqProp - totalCustoMes;
+    const margemProp   = receitaTotalProp > 0 ? lucroProp / receitaTotalProp * 100 : 0;
+    const coberturaFixa = diariaProp > 0 ? recDiaria / (totalFixo > 0 ? totalFixo : 1) * 100 : 0;
+    const coberturaVar  = kmProp > 0 ? recKm / (totalVarMes + totalOpMes > 0 ? totalVarMes + totalOpMes : 1) * 100 : 0;
+
     // ── Cubagem ──
     const pesoReal = n(f.pesoRealKg);
     const vol      = n(f.comprimentoM) * n(f.larguraM) * n(f.alturaM);
@@ -307,8 +327,12 @@ export default function CalculadoraDistribuicao() {
       totalCustoMes, custoPorDia, custoPorKm, custoPorEntrega,
       // Impostos
       icmsMes, issMes, pisCofMes, totalImpostos,
-      // Preço
+      // Preço sugerido (calculado bottom-up)
       priceMes, priceDia, priceKm, priceEnt, lucroMes,
+      // Proposta Fixo-Variável
+      hasProposta, diariaProp, kmProp,
+      recDiaria, recKm, receitaTotalProp, impostosProp, receitaLiqProp,
+      lucroProp, margemProp, coberturaFixa, coberturaVar,
       // Cubagem
       pesoReal, pesoCub, pesoEfetivo, vol,
     };
@@ -377,6 +401,61 @@ export default function CalculadoraDistribuicao() {
                   </Sel>
                 </div>
               </div>
+
+              {/* Sub-modo Fixo-Variável: só aparece no modelo Diária + Km */}
+              {f.modeloPagamento === "diaria_km" && (
+                <div className="bg-blue-50 border border-blue-200 rounded-xl p-3 space-y-3">
+                  <div className="flex items-center gap-2">
+                    <div className="w-5 h-5 rounded-lg bg-blue-600 flex items-center justify-center shrink-0">
+                      <TrendingUp className="w-3 h-3 text-white" />
+                    </div>
+                    <p className="text-xs font-bold text-blue-900">Simular Proposta Fixo-Variável</p>
+                    <span className="ml-auto text-[10px] text-blue-600 font-semibold bg-blue-100 px-2 py-0.5 rounded-full">opcional</span>
+                  </div>
+                  <p className="text-[11px] text-blue-700 leading-relaxed">
+                    Informe os valores que pretende cobrar. O sistema calcula receita total, cobertura de custos e margem real.
+                    A <strong>diária</strong> cobre os custos fixos; o <strong>valor por km</strong> cobre os variáveis.
+                  </p>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <Label tip="Componente fixo: valor cobrado por dia de operação, independente dos km rodados">
+                        Diária cobrada (R$/dia)
+                      </Label>
+                      <Inp type="number" min={0} step={10} value={f.diariaProposta}
+                        onChange={set("diariaProposta")} placeholder={`Sugestão: ${fmtBRL(calc.priceDia)}`} />
+                    </div>
+                    <div>
+                      <Label tip="Componente variável: valor cobrado por cada km efetivamente rodado">
+                        Valor por km (R$/km)
+                      </Label>
+                      <Inp type="number" min={0} step={0.01} value={f.kmProposto}
+                        onChange={set("kmProposto")} placeholder={`Sugestão: ${fmtBRL(calc.priceKm)}`} />
+                    </div>
+                  </div>
+                  {calc.hasProposta && (
+                    <div className="grid grid-cols-3 gap-2 pt-1">
+                      <div className="bg-white border border-blue-200 rounded-lg p-2 text-center">
+                        <p className="text-[10px] text-blue-600 font-semibold uppercase">Receita/mês</p>
+                        <p className="text-sm font-black text-blue-900">{fmtBRL(calc.receitaTotalProp)}</p>
+                      </div>
+                      <div className={cn("border rounded-lg p-2 text-center",
+                        calc.lucroProp >= 0 ? "bg-emerald-50 border-emerald-200" : "bg-red-50 border-red-200")}>
+                        <p className={cn("text-[10px] font-semibold uppercase", calc.lucroProp >= 0 ? "text-emerald-700" : "text-red-700")}>Lucro/mês</p>
+                        <p className={cn("text-sm font-black", calc.lucroProp >= 0 ? "text-emerald-800" : "text-red-800")}>{fmtBRL(calc.lucroProp)}</p>
+                      </div>
+                      <div className={cn("border rounded-lg p-2 text-center",
+                        calc.margemProp >= 10 ? "bg-emerald-50 border-emerald-200" : calc.margemProp >= 0 ? "bg-amber-50 border-amber-200" : "bg-red-50 border-red-200")}>
+                        <p className={cn("text-[10px] font-semibold uppercase",
+                          calc.margemProp >= 10 ? "text-emerald-700" : calc.margemProp >= 0 ? "text-amber-700" : "text-red-700")}>Margem</p>
+                        <p className={cn("text-sm font-black",
+                          calc.margemProp >= 10 ? "text-emerald-800" : calc.margemProp >= 0 ? "text-amber-800" : "text-red-800")}>
+                          {fmtNum(calc.margemProp, 1)}%
+                        </p>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           </Sec>
 
@@ -760,16 +839,109 @@ export default function CalculadoraDistribuicao() {
                 <div className="grid grid-cols-1 gap-2 py-2">
                   {f.modeloPagamento === "diaria_km" && (
                     <>
-                      <div className="bg-primary/5 border border-primary/20 rounded-xl px-4 py-3 text-center">
-                        <p className="text-xs text-muted-foreground font-semibold uppercase tracking-wide mb-0.5">Diária sugerida</p>
-                        <p className="text-2xl font-black text-primary">{fmtBRL(calc.priceDia)}</p>
-                        <p className="text-xs text-muted-foreground">/dia</p>
+                      {/* Preços sugeridos (bottom-up) */}
+                      <div className="grid grid-cols-2 gap-2">
+                        <div className="bg-primary/5 border border-primary/20 rounded-xl px-3 py-3 text-center">
+                          <p className="text-[10px] text-muted-foreground font-semibold uppercase tracking-wide mb-0.5">Diária mínima</p>
+                          <p className="text-xl font-black text-primary">{fmtBRL(calc.priceDia)}</p>
+                          <p className="text-[10px] text-muted-foreground">/dia</p>
+                        </div>
+                        <div className="bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-3 text-center">
+                          <p className="text-[10px] text-emerald-700 font-semibold uppercase tracking-wide mb-0.5">Km mínimo</p>
+                          <p className="text-xl font-black text-emerald-700">{fmtBRL(calc.priceKm)}</p>
+                          <p className="text-[10px] text-emerald-600">/km rodado</p>
+                        </div>
                       </div>
-                      <div className="bg-emerald-50 border border-emerald-200 rounded-xl px-4 py-3 text-center">
-                        <p className="text-xs text-emerald-700 font-semibold uppercase tracking-wide mb-0.5">Por km sugerido</p>
-                        <p className="text-2xl font-black text-emerald-700">{fmtBRL(calc.priceKm)}</p>
-                        <p className="text-xs text-emerald-600">/km rodado</p>
-                      </div>
+
+                      {/* Análise da proposta fixo-variável */}
+                      {calc.hasProposta && (
+                        <div className="bg-blue-50 border border-blue-200 rounded-xl p-3 space-y-3">
+                          <p className="text-xs font-bold text-blue-900 flex items-center gap-1.5">
+                            <TrendingUp className="w-3.5 h-3.5" /> Análise da Proposta Fixo-Variável
+                          </p>
+
+                          {/* Composição da receita */}
+                          <div className="space-y-1.5">
+                            <div className="flex justify-between text-xs">
+                              <span className="text-blue-700">Diária ({fmtBRL(calc.diariaProp)} × {calc.diasMes} dias)</span>
+                              <span className="font-bold text-blue-900">{fmtBRL(calc.recDiaria)}</span>
+                            </div>
+                            <div className="flex justify-between text-xs">
+                              <span className="text-blue-700">Km ({fmtBRL(calc.kmProp)}/km × {fmtNum(calc.kmMes, 0)} km)</span>
+                              <span className="font-bold text-blue-900">{fmtBRL(calc.recKm)}</span>
+                            </div>
+                            <div className="flex justify-between text-xs border-t border-blue-200 pt-1.5">
+                              <span className="font-semibold text-blue-800">Receita Bruta / mês</span>
+                              <span className="font-black text-blue-900">{fmtBRL(calc.receitaTotalProp)}</span>
+                            </div>
+                            {calc.impostosProp > 0 && (
+                              <div className="flex justify-between text-xs">
+                                <span className="text-rose-600">( – ) Impostos</span>
+                                <span className="font-bold text-rose-700">– {fmtBRL(calc.impostosProp)}</span>
+                              </div>
+                            )}
+                            <div className="flex justify-between text-xs">
+                              <span className="text-slate-600">( – ) Custos operacionais</span>
+                              <span className="font-bold text-slate-700">– {fmtBRL(calc.totalCustoMes)}</span>
+                            </div>
+                            <div className={cn("flex justify-between text-sm font-black border-t pt-1.5",
+                              calc.lucroProp >= 0 ? "border-emerald-300 text-emerald-800" : "border-red-300 text-red-700")}>
+                              <span>= Lucro líquido / mês</span>
+                              <span>{fmtBRL(calc.lucroProp)}</span>
+                            </div>
+                          </div>
+
+                          {/* Indicadores de cobertura */}
+                          <div className="grid grid-cols-3 gap-1.5 pt-1">
+                            <div className={cn("rounded-lg p-2 text-center border",
+                              calc.margemProp >= 10 ? "bg-emerald-50 border-emerald-200" :
+                              calc.margemProp >= 0  ? "bg-amber-50 border-amber-200" : "bg-red-50 border-red-200")}>
+                              <p className="text-[9px] font-bold uppercase text-muted-foreground">Margem real</p>
+                              <p className={cn("text-sm font-black",
+                                calc.margemProp >= 10 ? "text-emerald-700" :
+                                calc.margemProp >= 0  ? "text-amber-700" : "text-red-700")}>
+                                {fmtNum(calc.margemProp, 1)}%
+                              </p>
+                            </div>
+                            <div className={cn("rounded-lg p-2 text-center border",
+                              calc.coberturaFixa >= 100 ? "bg-emerald-50 border-emerald-200" : "bg-amber-50 border-amber-200")}>
+                              <p className="text-[9px] font-bold uppercase text-muted-foreground">Cobre fixos</p>
+                              <p className={cn("text-sm font-black",
+                                calc.coberturaFixa >= 100 ? "text-emerald-700" : "text-amber-700")}>
+                                {fmtNum(Math.min(calc.coberturaFixa, 999), 0)}%
+                              </p>
+                            </div>
+                            <div className={cn("rounded-lg p-2 text-center border",
+                              calc.coberturaVar >= 100 ? "bg-emerald-50 border-emerald-200" : "bg-amber-50 border-amber-200")}>
+                              <p className="text-[9px] font-bold uppercase text-muted-foreground">Cobre variáveis</p>
+                              <p className={cn("text-sm font-black",
+                                calc.coberturaVar >= 100 ? "text-emerald-700" : "text-amber-700")}>
+                                {fmtNum(Math.min(calc.coberturaVar, 999), 0)}%
+                              </p>
+                            </div>
+                          </div>
+
+                          {/* Alerta se preço abaixo do mínimo */}
+                          {(calc.diariaProp > 0 && calc.diariaProp < calc.priceDia * 0.95) && (
+                            <div className="flex items-start gap-1.5 bg-amber-50 border border-amber-200 rounded-lg p-2">
+                              <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
+                              <p className="text-[11px] text-amber-700">
+                                Diária proposta abaixo do mínimo calculado ({fmtBRL(calc.priceDia)}/dia).
+                                Risco de não cobrir os custos fixos.
+                              </p>
+                            </div>
+                          )}
+                          {(calc.kmProp > 0 && calc.kmProp < calc.priceKm * 0.95) && (
+                            <div className="flex items-start gap-1.5 bg-amber-50 border border-amber-200 rounded-lg p-2">
+                              <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
+                              <p className="text-[11px] text-amber-700">
+                                Valor por km proposto abaixo do mínimo calculado ({fmtBRL(calc.priceKm)}/km).
+                                Risco de não cobrir os custos variáveis.
+                              </p>
+                            </div>
+                          )}
+                        </div>
+                      )}
                     </>
                   )}
                   {f.modeloPagamento === "mensal" && (
