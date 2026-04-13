@@ -115,7 +115,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
     // Frete Retorno (transportadora + embarcador)
     {
       label: "Frete Retorno", href: "/frete-retorno", icon: ArrowLeftRight,
-      roles: ["embarcador", "transportadora", "motorista"],
+      roles: ["transportadora"],
       description: "Otimize sua frota — nunca volte vazio",
     },
 
