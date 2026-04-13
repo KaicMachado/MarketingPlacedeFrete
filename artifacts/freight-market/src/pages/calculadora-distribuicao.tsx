@@ -109,14 +109,14 @@ function Divider({ label }: { label: string }) {
 
 // ─── VEHICLE TYPES ────────────────────────────────────────────────────────────
 const VEHICLE_OPTS = [
-  "Moto", "VUC", "Van / Utilitário", "3/4", "Toco", "Truck", "Bitruck", "Carreta",
+  "Moto", "Utilitário", "VUC", "Van", "3/4", "Toco", "Truck", "Bitruck", "Carreta",
 ];
 const VEHICLE_CONSUMPTION: Record<string, number> = {
-  "Moto": 25, "VUC": 8.5, "Van / Utilitário": 9, "3/4": 7.5,
+  "Moto": 25, "Utilitário": 12, "VUC": 8.5, "Van": 9, "3/4": 7.5,
   "Toco": 7.0, "Truck": 5.5, "Bitruck": 4.5, "Carreta": 3.2,
 };
 const VEHICLE_DEP_MONTHLY: Record<string, number> = {
-  "Moto": 280, "VUC": 800, "Van / Utilitário": 900, "3/4": 1100,
+  "Moto": 280, "Utilitário": 600, "VUC": 800, "Van": 950, "3/4": 1100,
   "Toco": 1500, "Truck": 2200, "Bitruck": 2800, "Carreta": 3800,
 };
 
