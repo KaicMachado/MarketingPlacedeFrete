@@ -122,11 +122,11 @@ const VEHICLE_DEP_MONTHLY: Record<string, number> = {
 
 // ─── FORM ─────────────────────────────────────────────────────────────────────
 interface DForm {
-  // Veículo & Agregado
+  // Veículo & Modelo
   vehicleType: string;
   modeloPagamento: "diaria_km" | "mensal" | "por_entrega";
   // Custos Fixos Mensais
-  salarioMensal: string;     // salário/diária base do agregado
+  salarioMensal: string;     // salário/diária base do motorista
   depreciacaoMensal: string;
   seguroMensal: string;
   ipvaAnttMensal: string;    // IPVA + ANTT rateado mensal
@@ -288,7 +288,7 @@ export default function CalculadoraDistribuicao() {
         <div>
           <div className="flex items-center gap-2 mb-1">
             <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-orange-100 text-orange-700 border border-orange-200 uppercase tracking-wide">
-              Agregado · Distribuição
+              Dedicado · Distribuição
             </span>
           </div>
           <p className="text-muted-foreground text-sm">
@@ -308,10 +308,10 @@ export default function CalculadoraDistribuicao() {
             <Users className="w-4 h-4 text-orange-600" />
           </div>
           <div>
-            <p className="font-bold text-sm text-orange-900">Modelo Agregado com Distribuição</p>
+            <p className="font-bold text-sm text-orange-900">Frete Dedicado com Distribuição</p>
             <p className="text-xs text-orange-700 mt-0.5 leading-relaxed">
-              No modelo agregado, o motorista coloca o veículo à disposição exclusiva da contratante. A remuneração combina
-              <strong className="mx-1">valor fixo diário</strong> (cobre custos fixos) +
+              No modelo dedicado, o veículo fica à disposição exclusiva da contratante durante toda a operação.
+              A remuneração combina <strong className="mx-1">valor fixo diário</strong> (cobre custos fixos) +
               <strong className="mx-1">por km rodado</strong> (cobre combustível e variáveis).
               O rateio das entregas define o custo unitário por nota fiscal distribuída.
             </p>
@@ -351,7 +351,7 @@ export default function CalculadoraDistribuicao() {
             <div className="space-y-3 mt-2">
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <Label tip="Salário ou diária base do motorista agregado">Salário/Diária Motorista (R$/mês)</Label>
+                  <Label tip="Salário ou diária base do motorista">Salário/Diária Motorista (R$/mês)</Label>
                   <Inp type="number" min={0} value={f.salarioMensal} onChange={set("salarioMensal")} placeholder="Ex: 3500" />
                 </div>
                 <div>

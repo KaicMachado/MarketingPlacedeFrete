@@ -660,7 +660,7 @@ export default function CalculadoraFrete() {
           <p className="text-muted-foreground text-sm mt-1 ml-[52px]">
             {activeCalcTab === "carga-fechada"
               ? "Rota real · Pedágios ANTT por eixo · Diesel · Alertas de circulação · Conformidade legal"
-              : "Distribuição com agregado · Custos fixos + variáveis · Diária · Por km · Por entrega · Cubagem"}
+              : "Dedicado/Distribuição · Custos fixos + variáveis · Diária · Por km · Por entrega · Cubagem"}
           </p>
         </div>
         {activeCalcTab === "carga-fechada" && (
@@ -675,7 +675,7 @@ export default function CalculadoraFrete() {
       <div className="flex gap-2 bg-slate-100 p-1 rounded-2xl w-fit">
         {([
           { key: "carga-fechada", label: "Carga Fechada / Lotação", icon: Truck },
-          { key: "distribuicao",  label: "Distribuição (Agregado)",  icon: Package },
+          { key: "distribuicao",  label: "Dedicado/Distribuição",  icon: Package },
         ] as const).map(({ key, label, icon: Icon }) => (
           <button key={key} onClick={() => setActiveCalcTab(key)}
             className={cn(
