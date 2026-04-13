@@ -147,10 +147,21 @@ interface DForm {
   // Operação
   kmPorDia: string;
   diasUteismes: string;
-  // Precificação
-  margemLucro: string;       // %
-  iss: string;               // %
+  // Seguro da Carga
+  valorCargaMes: string;       // valor total das mercadorias transportadas/mês
+  applyGris: boolean;
+  grisPercent: string;         // GRIS %
+  applyAdValorem: boolean;
+  adValoremPercent: string;    // Ad Valorem %
+  // Impostos
+  applyIcms: boolean;
+  icmsPercent: string;         // %
   applyIss: boolean;
+  iss: string;                 // %
+  applyPisCofins: boolean;
+  pisCofinsPercent: string;    // %
+  // Margem
+  margemLucro: string;         // %
   // Cubagem (opcional)
   pesoRealKg: string;
   comprimentoM: string;
@@ -180,9 +191,18 @@ const DEFAULT: DForm = {
   entregasPorDia: "10",
   kmPorDia: "80",
   diasUteismes: "22",
-  margemLucro: "20",
-  iss: "2.5",
+  valorCargaMes: "",
+  applyGris: false,
+  grisPercent: "0.30",
+  applyAdValorem: false,
+  adValoremPercent: "0.20",
+  applyIcms: false,
+  icmsPercent: "12",
   applyIss: false,
+  iss: "2.5",
+  applyPisCofins: false,
+  pisCofinsPercent: "3.65",
+  margemLucro: "20",
   pesoRealKg: "",
   comprimentoM: "",
   larguraM: "",
@@ -230,25 +250,36 @@ export default function CalculadoraDistribuicao() {
     const trtMes        = n(f.trtDia) * diasMes;
     const totalOpMes    = pedagioMes + tdeMes + trtMes;
 
-    // ── Total de custos ──
-    const totalCustoMes  = totalFixo + totalVarMes + totalOpMes;
+    // ── Seguro da Carga (GRIS + Ad Valorem) ──
+    const valorCarga    = n(f.valorCargaMes);
+    const grisMes       = f.applyGris      ? valorCarga * n(f.grisPercent)      / 100 : 0;
+    const adValoremMes  = f.applyAdValorem ? valorCarga * n(f.adValoremPercent) / 100 : 0;
+    const seguroCargaMes = grisMes + adValoremMes;
+
+    // ── Total de custos operacionais (sem impostos) ──
+    const totalCustoMes  = totalFixo + totalVarMes + totalOpMes + seguroCargaMes;
     const custoPorDia    = diasMes > 0 ? totalCustoMes / diasMes : 0;
     const custoPorKm     = kmMes  > 0 ? totalCustoMes / kmMes   : 0;
     const custoPorEntrega = entregasMes > 0 ? totalCustoMes / entregasMes : 0;
 
-    // ── Margem & ISS ──
-    const margem = n(f.margemLucro) / 100;
-    const iss    = f.applyIss ? n(f.iss) / 100 : 0;
+    // ── Impostos & Margem (todos "por dentro") ──
+    const margem      = n(f.margemLucro) / 100;
+    const icmsRate    = f.applyIcms      ? n(f.icmsPercent)      / 100 : 0;
+    const issRate     = f.applyIss       ? n(f.iss)              / 100 : 0;
+    const pisCofRate  = f.applyPisCofins ? n(f.pisCofinsPercent) / 100 : 0;
 
-    // Preço com margem: custo / (1 - margem - iss)
-    const divisor = 1 - margem - iss;
+    // Preço final: custo / (1 – margem – ICMS – ISS – PIS/COFINS)
+    const divisor = 1 - margem - icmsRate - issRate - pisCofRate;
     const priceMes   = divisor > 0 ? totalCustoMes   / divisor : totalCustoMes   * (1 + margem);
     const priceDia   = divisor > 0 ? custoPorDia     / divisor : custoPorDia     * (1 + margem);
     const priceKm    = divisor > 0 ? custoPorKm      / divisor : custoPorKm      * (1 + margem);
     const priceEnt   = divisor > 0 ? custoPorEntrega / divisor : custoPorEntrega * (1 + margem);
 
-    const lucroMes   = priceMes - totalCustoMes;
-    const issMes     = priceMes * iss;
+    const lucroMes      = priceMes * margem;
+    const icmsMes       = priceMes * icmsRate;
+    const issMes        = priceMes * issRate;
+    const pisCofMes     = priceMes * pisCofRate;
+    const totalImpostos = icmsMes + issMes + pisCofMes;
 
     // ── Diesel ──
     const litrosMes  = kmMes > 0 ? kmMes / consumo : 0;
@@ -270,10 +301,14 @@ export default function CalculadoraDistribuicao() {
       litrosMes, dieselMes,
       // Operacional
       pedagioMes, tdeMes, trtMes, totalOpMes,
+      // Seguro de Carga
+      grisMes, adValoremMes, seguroCargaMes,
       // Totais
       totalCustoMes, custoPorDia, custoPorKm, custoPorEntrega,
+      // Impostos
+      icmsMes, issMes, pisCofMes, totalImpostos,
       // Preço
-      priceMes, priceDia, priceKm, priceEnt, lucroMes, issMes,
+      priceMes, priceDia, priceKm, priceEnt, lucroMes,
       // Cubagem
       pesoReal, pesoCub, pesoEfetivo, vol,
     };
@@ -481,32 +516,142 @@ export default function CalculadoraDistribuicao() {
             </div>
           </Sec>
 
-          {/* 6 - Precificação */}
-          <Sec num={6} title="Margem & Impostos" icon={TrendingUp} color="bg-rose-600">
+          {/* 6 - Seguro da Carga */}
+          <Sec num={6} title="Seguro da Carga" icon={ShieldCheck} color="bg-teal-600"
+            accent={calc.seguroCargaMes > 0 ? `${fmtBRL(calc.seguroCargaMes)}/mês` : undefined}>
             <div className="space-y-3 mt-2">
+              <p className="text-xs text-muted-foreground leading-relaxed">
+                <strong>GRIS</strong> (Gerenciamento de Risco) e <strong>Ad Valorem</strong> são cobrados sobre o valor das
+                mercadorias e repassados como custo ao tomador do serviço. Insira o valor total das cargas transportadas por mês.
+              </p>
+              <div>
+                <Label tip="Valor total das mercadorias transportadas por mês (NF somadas)">Valor das Mercadorias / Mês (R$)</Label>
+                <Inp type="number" min={0} step={100} value={f.valorCargaMes} onChange={set("valorCargaMes")} placeholder="Ex: 500000" />
+              </div>
               <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <Label tip="Percentual de lucro sobre o preço final cobrado">Margem de Lucro (%)</Label>
-                  <Inp type="number" min={0} max={80} step={0.5} value={f.margemLucro} onChange={set("margemLucro")} />
-                </div>
-                <div>
-                  <Label>ISS (%)</Label>
+                {/* GRIS */}
+                <div className="space-y-1.5">
                   <div className="flex items-center gap-2">
-                    <input type="checkbox" id="iss-dist" checked={f.applyIss}
-                      onChange={e => setF(p => ({ ...p, applyIss: e.target.checked }))}
+                    <input type="checkbox" id="gris-chk" checked={f.applyGris}
+                      onChange={e => setF(p => ({ ...p, applyGris: e.target.checked }))}
                       className="w-4 h-4 accent-primary rounded" />
-                    <label htmlFor="iss-dist" className="text-sm text-foreground cursor-pointer">Aplicar ISS</label>
-                    <Inp type="number" min={0} max={5} step={0.5} value={f.iss}
-                      onChange={set("iss")} disabled={!f.applyIss}
-                      className={cn("max-w-[80px]", !f.applyIss && "opacity-40")} />
+                    <label htmlFor="gris-chk" className="text-sm font-medium text-foreground cursor-pointer">
+                      GRIS (%)
+                    </label>
                   </div>
+                  <Inp type="number" min={0} max={5} step={0.05} value={f.grisPercent}
+                    onChange={set("grisPercent")} disabled={!f.applyGris}
+                    className={cn(!f.applyGris && "opacity-40")}
+                    placeholder="0.30" />
+                  {f.applyGris && calc.grisMes > 0 && (
+                    <p className="text-xs text-teal-700 font-semibold">{fmtBRL(calc.grisMes)}/mês</p>
+                  )}
+                </div>
+                {/* Ad Valorem */}
+                <div className="space-y-1.5">
+                  <div className="flex items-center gap-2">
+                    <input type="checkbox" id="adv-chk" checked={f.applyAdValorem}
+                      onChange={e => setF(p => ({ ...p, applyAdValorem: e.target.checked }))}
+                      className="w-4 h-4 accent-primary rounded" />
+                    <label htmlFor="adv-chk" className="text-sm font-medium text-foreground cursor-pointer">
+                      Ad Valorem (%)
+                    </label>
+                  </div>
+                  <Inp type="number" min={0} max={5} step={0.05} value={f.adValoremPercent}
+                    onChange={set("adValoremPercent")} disabled={!f.applyAdValorem}
+                    className={cn(!f.applyAdValorem && "opacity-40")}
+                    placeholder="0.20" />
+                  {f.applyAdValorem && calc.adValoremMes > 0 && (
+                    <p className="text-xs text-teal-700 font-semibold">{fmtBRL(calc.adValoremMes)}/mês</p>
+                  )}
                 </div>
               </div>
             </div>
           </Sec>
 
-          {/* 7 - Cubagem (opcional) */}
-          <Sec num={7} title="Cubagem & Peso Tarifado" icon={Scale} color="bg-indigo-600" defaultOpen={false}>
+          {/* 7 - Impostos & Margem */}
+          <Sec num={7} title="Impostos & Margem" icon={TrendingUp} color="bg-rose-600">
+            <div className="space-y-4 mt-2">
+              <p className="text-xs text-muted-foreground leading-relaxed">
+                Todos os impostos são calculados <strong>por dentro</strong> (incidem sobre o preço de venda).
+                O preço final já os absorve para garantir a margem pretendida.
+              </p>
+
+              {/* Margem */}
+              <div>
+                <Label tip="Percentual de lucro desejado sobre o preço final cobrado">Margem de Lucro Pretendida (%)</Label>
+                <Inp type="number" min={0} max={80} step={0.5} value={f.margemLucro} onChange={set("margemLucro")} />
+              </div>
+
+              <div className="border-t border-border pt-3">
+                <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-3">Impostos sobre o Frete</p>
+                <div className="space-y-3">
+
+                  {/* ICMS */}
+                  <div className="flex items-center gap-3 flex-wrap">
+                    <div className="flex items-center gap-2 shrink-0">
+                      <input type="checkbox" id="icms-chk" checked={f.applyIcms}
+                        onChange={e => setF(p => ({ ...p, applyIcms: e.target.checked }))}
+                        className="w-4 h-4 accent-primary rounded" />
+                      <label htmlFor="icms-chk" className="text-sm font-medium text-foreground cursor-pointer w-36">
+                        ICMS – Transporte (%)
+                      </label>
+                    </div>
+                    <Inp type="number" min={0} max={25} step={0.5} value={f.icmsPercent}
+                      onChange={set("icmsPercent")} disabled={!f.applyIcms}
+                      className={cn("max-w-[80px]", !f.applyIcms && "opacity-40")} />
+                    {f.applyIcms && calc.icmsMes > 0 && (
+                      <span className="text-xs text-rose-700 font-semibold">{fmtBRL(calc.icmsMes)}/mês</span>
+                    )}
+                  </div>
+
+                  {/* ISS */}
+                  <div className="flex items-center gap-3 flex-wrap">
+                    <div className="flex items-center gap-2 shrink-0">
+                      <input type="checkbox" id="iss-dist" checked={f.applyIss}
+                        onChange={e => setF(p => ({ ...p, applyIss: e.target.checked }))}
+                        className="w-4 h-4 accent-primary rounded" />
+                      <label htmlFor="iss-dist" className="text-sm font-medium text-foreground cursor-pointer w-36">
+                        ISS – Município (%)
+                      </label>
+                    </div>
+                    <Inp type="number" min={0} max={5} step={0.5} value={f.iss}
+                      onChange={set("iss")} disabled={!f.applyIss}
+                      className={cn("max-w-[80px]", !f.applyIss && "opacity-40")} />
+                    {f.applyIss && calc.issMes > 0 && (
+                      <span className="text-xs text-rose-700 font-semibold">{fmtBRL(calc.issMes)}/mês</span>
+                    )}
+                  </div>
+
+                  {/* PIS/COFINS */}
+                  <div className="flex items-center gap-3 flex-wrap">
+                    <div className="flex items-center gap-2 shrink-0">
+                      <input type="checkbox" id="piscof-chk" checked={f.applyPisCofins}
+                        onChange={e => setF(p => ({ ...p, applyPisCofins: e.target.checked }))}
+                        className="w-4 h-4 accent-primary rounded" />
+                      <label htmlFor="piscof-chk" className="text-sm font-medium text-foreground cursor-pointer w-36">
+                        PIS/COFINS (%)
+                      </label>
+                    </div>
+                    <Inp type="number" min={0} max={10} step={0.05} value={f.pisCofinsPercent}
+                      onChange={set("pisCofinsPercent")} disabled={!f.applyPisCofins}
+                      className={cn("max-w-[80px]", !f.applyPisCofins && "opacity-40")} />
+                    {f.applyPisCofins && calc.pisCofMes > 0 && (
+                      <span className="text-xs text-rose-700 font-semibold">{fmtBRL(calc.pisCofMes)}/mês</span>
+                    )}
+                  </div>
+                </div>
+                <p className="text-[11px] text-muted-foreground mt-2 leading-relaxed">
+                  ICMS incide sobre transporte interestadual/intermunicipal (verificar convênio do estado).
+                  ISS incide para transportadores optantes do Simples ou serviços dentro do município.
+                  PIS/COFINS: 3,65% (Lucro Presumido) ou 9,25% (Lucro Real).
+                </p>
+              </div>
+            </div>
+          </Sec>
+
+          {/* 8 - Cubagem (opcional) */}
+          <Sec num={8} title="Cubagem & Peso Tarifado" icon={Scale} color="bg-indigo-600" defaultOpen={false}>
             <div className="space-y-3 mt-2">
               <p className="text-xs text-muted-foreground">
                 Em distribuição, o peso cubado muitas vezes supera o peso real. A cobrança é feita pelo <strong>maior entre os dois</strong>.
@@ -581,23 +726,35 @@ export default function CalculadoraDistribuicao() {
                 <ResultRow label="Custos Variáveis" value={fmtBRL(calc.totalVarMes)}
                   sub={`${fmtNum(calc.kmMes, 0)} km × ${fmtBRL(calc.totalVarPorKm)}/km`} />
                 <ResultRow label="Custos Operacionais" value={fmtBRL(calc.totalOpMes)} sub="Pedágio, TDE, TRT" />
+                {calc.seguroCargaMes > 0 && (
+                  <ResultRow label="Seguro da Carga" value={fmtBRL(calc.seguroCargaMes)} sub="GRIS + Ad Valorem" />
+                )}
                 <ResultRow label="Custo Total Mensal" value={fmtBRL(calc.totalCustoMes)} big />
 
                 <div className="pt-2" />
-                <Divider label="Custo Unitário" />
+                <Divider label="Custo Unitário (sem impostos)" />
                 <ResultRow label="Custo por Dia" value={fmtBRL(calc.custoPorDia)} sub={`${fmtNum(calc.kmDia, 0)} km/dia`} />
                 <ResultRow label="Custo por Km" value={fmtBRL(calc.custoPorKm)} />
                 <ResultRow label="Custo por Entrega" value={fmtBRL(calc.custoPorEntrega)}
                   sub={`Rateio: ${fmtNum(calc.entregasMes, 0)} entregas/mês`} />
 
                 <div className="pt-2" />
-                <Divider label="Preço Sugerido (com margem)" />
+                <Divider label="Impostos & Margem sobre o Preço Final" />
                 <ResultRow label="Diesel" value={fmtBRL(calc.dieselMes)}
                   sub={`${fmtNum(calc.litrosMes, 0)} L/mês · ${fmtBRL(calc.dieselPorKm)}/km`} />
+                {f.applyIcms && calc.icmsMes > 0 && (
+                  <ResultRow label={`ICMS (${pct(n(f.icmsPercent))})`} value={fmtBRL(calc.icmsMes)} />
+                )}
                 {f.applyIss && calc.issMes > 0 && (
                   <ResultRow label={`ISS (${pct(n(f.iss))})`} value={fmtBRL(calc.issMes)} />
                 )}
-                <ResultRow label={`Lucro (${pct(n(f.margemLucro))})`} value={fmtBRL(calc.lucroMes)} />
+                {f.applyPisCofins && calc.pisCofMes > 0 && (
+                  <ResultRow label={`PIS/COFINS (${pct(n(f.pisCofinsPercent))})`} value={fmtBRL(calc.pisCofMes)} />
+                )}
+                {calc.totalImpostos > 0 && (
+                  <ResultRow label="Total de Impostos" value={fmtBRL(calc.totalImpostos)} />
+                )}
+                <ResultRow label={`Lucro Pretendido (${pct(n(f.margemLucro))})`} value={fmtBRL(calc.lucroMes)} />
 
                 <div className="pt-1" />
                 <div className="grid grid-cols-1 gap-2 py-2">
