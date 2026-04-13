@@ -1,0 +1,38 @@
+Calcular o frete de uma operação de distribuição com agregados envolve combinar custos fixos (diária/mensal) e variáveis (quilometragem, combustível) para garantir a cobertura das despesas do veículo e a margem de lucro. No modelo agregado, o motorista coloca seu próprio veículo à disposição exclusiva da contratante, comumente remunerado por uma combinação de valor fixo e variável. 
+Projuris
+Projuris
+ +4
+Aqui está o passo a passo para realizar esse cálculo:
+1. Levantamento dos Custos
+Custos Fixos (Independem da rodagem): Salário do motorista (agregado), depreciação do veículo, seguro, impostos (IPVA/ANTT), licenciamento.
+Custos Variáveis (Dependem da rodagem): Combustível (maior custo), pneus, manutenção preventiva e corretiva, lavagem, óleo.
+Custos Operacionais: Pedágio, taxas de dificuldade na entrega (TDE) ou restrição de trânsito (TRT). 
+YouTube
+YouTube
+ +4
+2. Definição da Estrutura de Remuneração
+O frete com agregado geralmente utiliza um modelo híbrido:
+Diária/Valor Fixo: Pago pela disponibilidade do veículo (ex: R$ X por dia), cobrindo custos fixos e garantindo uma base de receita.
+Por KM Rodado (Variável): Pago pela quilometragem percorrida (ex: R$ Y por km), cobrindo combustíveis e manutenção.
+Taxa por Entrega (Opcional): Um valor a mais por volume entregue.
+3. Fórmulas de Cálculo
+A. Cálculo Base (Mensal):
+
+B. Cálculo por Diária (Distribuição Rápida):
+
+4. Como precificar (Adicionando Lucro)
+Para que a operação seja lucrativa, não basta cobrir custos. Adicione margem:
+Calcule o Custo Total da operação.
+Adicione a Margem de Lucro desejada (porcentagem sobre o custo ou sobre o valor final).
+Inclua os Impostos (se for nota fiscal emitida pelo agregado ou transportadora). 
+YouTube
+YouTube
+ +3
+Dicas Importantes
+Tabela da ANTT: Utilize a Calculadora de Fretes da ANTT (Resolução nº 5.867/2020) para definir o piso mínimo de carga fechada e ter uma referência de mercado.
+Cubagem: Em distribuição, o volume (peso cubado) muitas vezes importa mais que o peso real. Verifique se o veículo está sendo pago pela ocupação do baú (altura x comprimento x largura x 300).
+Rateio: Se o caminhão fizer múltiplas entregas (fracionado), o custo total da rota deve ser rateado entre as notas fiscais proporcionalmente ao peso ou valor da carga. 
+www.gov.br
+www.gov.br
+ +2
+O segredo do frete com agregado é que ele não é ajustado a cada viagem, mas sim um valor ajustado mensalmente ou por diária com exclusividade.

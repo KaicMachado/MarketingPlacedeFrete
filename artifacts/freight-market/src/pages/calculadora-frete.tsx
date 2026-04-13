@@ -1,4 +1,5 @@
 import { useState, useCallback, useEffect, lazy, Suspense } from "react";
+import CalculadoraDistribuicao from "@/pages/calculadora-distribuicao";
 import { cn } from "@/lib/utils";
 import { fetchOSRMRoutes, type RouteInfo, type GeoPoint, getAxleCategory } from "@/lib/route-utils";
 import { fetchRealTolls, type RealTollEstimate } from "@/lib/toll-overpass";
@@ -636,6 +637,8 @@ export default function CalculadoraFrete() {
     setHistory(h => h.filter(i => i.id !== id));
   }, [token]);
 
+  const [activeCalcTab, setActiveCalcTab] = useState<"carga-fechada" | "distribuicao">("carga-fechada");
+
   const resetAll = () => {
     setForm(DEFAULT_FORM); setOriginGeo(null); setDestGeo(null);
     setRoutes([]); setSelectedRoute(0); setRouteError(null);
@@ -655,14 +658,43 @@ export default function CalculadoraFrete() {
             Calculadora de Frete
           </h1>
           <p className="text-muted-foreground text-sm mt-1 ml-[52px]">
-            Rota real · Pedágios ANTT por eixo · Diesel · Alertas de circulação · Conformidade legal
+            {activeCalcTab === "carga-fechada"
+              ? "Rota real · Pedágios ANTT por eixo · Diesel · Alertas de circulação · Conformidade legal"
+              : "Distribuição com agregado · Custos fixos + variáveis · Diária · Por km · Por entrega · Cubagem"}
           </p>
         </div>
-        <button onClick={resetAll}
-          className="flex items-center gap-2 border border-border text-muted-foreground px-3 py-2 rounded-xl text-xs font-bold hover:text-foreground hover:border-primary/30 transition shrink-0">
-          <RefreshCcw className="w-3.5 h-3.5" /> Limpar
-        </button>
+        {activeCalcTab === "carga-fechada" && (
+          <button onClick={resetAll}
+            className="flex items-center gap-2 border border-border text-muted-foreground px-3 py-2 rounded-xl text-xs font-bold hover:text-foreground hover:border-primary/30 transition shrink-0">
+            <RefreshCcw className="w-3.5 h-3.5" /> Limpar
+          </button>
+        )}
       </div>
+
+      {/* Tab switcher */}
+      <div className="flex gap-2 bg-slate-100 p-1 rounded-2xl w-fit">
+        {([
+          { key: "carga-fechada", label: "Carga Fechada / Lotação", icon: Truck },
+          { key: "distribuicao",  label: "Distribuição (Agregado)",  icon: Package },
+        ] as const).map(({ key, label, icon: Icon }) => (
+          <button key={key} onClick={() => setActiveCalcTab(key)}
+            className={cn(
+              "flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold transition-all",
+              activeCalcTab === key
+                ? "bg-white shadow-sm text-foreground"
+                : "text-slate-500 hover:text-foreground",
+            )}>
+            <Icon className="w-3.5 h-3.5" />
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {/* Distribuição tab */}
+      {activeCalcTab === "distribuicao" && <CalculadoraDistribuicao />}
+
+      {/* Carga Fechada tab */}
+      {activeCalcTab === "carga-fechada" && (<>
 
       <div className="grid grid-cols-1 xl:grid-cols-5 gap-5">
         {/* ─── FORMULÁRIO ─── */}
@@ -1996,6 +2028,8 @@ export default function CalculadoraFrete() {
           </div>
         </div>
       )}
+
+      </>)}
     </div>
   );
 }
