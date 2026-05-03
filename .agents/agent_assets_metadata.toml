@@ -6,3 +6,9 @@ id = "RS2UYYgDaAZm4X70nwGEf"
 uri = "file://calculadora-frete-clone.tar.gz"
 type = "unspecified"
 title = "Código-fonte completo — Calculadora de Frete"
+
+[[outputs]]
+id = "svijHyPepEotl4LqE1GI1"
+uri = "file://calculadora-frete-prompt.md"
+type = "text"
+title = "Calculadora de Frete — Especificação Completa"
