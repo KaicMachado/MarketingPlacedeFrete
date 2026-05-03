@@ -12,3 +12,9 @@ id = "svijHyPepEotl4LqE1GI1"
 uri = "file://calculadora-frete-prompt.md"
 type = "text"
 title = "Calculadora de Frete — Especificação Completa"
+
+[[outputs]]
+id = "YtpLA-2KJysPaesHv5k8y"
+uri = "file://calculadora-frete-codigo-completo.zip"
+type = "unspecified"
+title = "Código Completo — Calculadora de Frete (2 arquivos .tsx)"
